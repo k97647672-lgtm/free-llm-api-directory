@@ -99,3 +99,8 @@ Cohere provides a free, rate-limited trial API key on account signup for testing
 ## Kilo AI Gateway free models
 
 Kilo AI Gateway provides selected free model variants through an OpenAI-compatible API. Its official authentication documentation confirms that model IDs ending in `:free` can be called anonymously without an API key; a signed-in account and key are optional. The free-model allowance is shared and rate-limited per account for signed-in requests or per IP for anonymous requests. Kilo does not publish a fixed request quota in the current documentation, so the directory does not claim one. Only explicitly documented free variants are listed; other gateway models require Kilo credits or a provider key. The playground omits the Authorization header when the API key field is left blank for this provider.
+
+
+## Alibaba Cloud Model Studio new-user trial
+
+The catalogue lists Qwen 3.8 Flash as a temporary new-user trial option in the Singapore region only. The official pricing table lists a 1,000,000-token free quota for this model, valid for 90 days from the applicable activation, model release, or approval date. This is not recurring free access. Important: after the quota is exhausted or expires, usage can switch automatically to pay-as-you-go. Enable **Free Quota Only** in the Model Studio console before making calls if you want the service to stop at the quota boundary instead of incurring overage charges. API keys and endpoints are region-specific; use a Singapore-region key with the Singapore endpoint. Check the current quota in the console before use.
