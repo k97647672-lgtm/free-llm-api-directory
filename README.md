@@ -139,7 +139,7 @@ Repeatability is calculated within each task, rather than comparing latency acro
 
 ### Safe, opt-in operation
 
-- The workflow is manual-only and refuses to run from `main`.
+- The workflow is manual-only and refuses to run from `main`. GitHub manual dispatch becomes available after the workflow is merged to the default branch; after that, select a non-main review branch containing the workflow when dispatching.
 - A human must explicitly confirm authenticated test calls in the GitHub Actions dispatch form.
 - Configure the GitHub Actions secret `BENCHMARK_CREDENTIALS` as JSON keyed by provider ID, for example:
   `{"groq":{"api_key":"YOUR_KEY"},"cloudflare-workers-ai":{"api_key":"YOUR_TOKEN","account_id":"YOUR_ACCOUNT_ID"}}`.
