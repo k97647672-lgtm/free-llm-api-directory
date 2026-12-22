@@ -6,7 +6,7 @@ on:
     paths:
       - "providers.json"
       - "scripts/validate_providers.py"
-      - "scripts/benchmark_reliability.py"
+      - "scripts/benchmark_reliability.py"\n      - "scripts/run_probe.py"\n      - "scripts/aggregate_benchmark_probes.py"\n      - "probe-ingest/**"\n      - ".github/workflows/deploy-probe-ingest.yml"\n      - ".github/workflows/aggregate-probe-reports.yml"\n      - "tests/test_aggregate_benchmark_probes.py"\n      - "tests/test_run_probe.py"
       - "tests/test_provider_registry.py"
       - "tests/test_benchmark_reliability.py"
       - "app.js"
