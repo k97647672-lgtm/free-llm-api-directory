@@ -1,0 +1,9 @@
+{
+  "name": "free-llm-api-directory",
+  "compatibility_date": "2026-12-22",
+  "preview_urls": true,
+  "assets": {
+    "directory": "."
+  },
+  "previews": {}
+}

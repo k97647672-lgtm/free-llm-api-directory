@@ -43,14 +43,28 @@ Supported source formats currently include:
 - HTML page fingerprints
 - Public GitHub repository search results
 
-The initial source set includes OpenRouter's model catalogue, the Hugging Face public model
-registry, a GitHub search discovery feed, and Hugging Face announcements. These are seed sources,
-not an allowlist. New source definitions can be added without changing the monitor code.
+The seed registry now combines:
+- Hugging Face's public model registry and its OpenAI-compatible Inference Providers model listing
+- Official documentation/catalogue page fingerprints for Google Gemini, Groq, Cerebras, NVIDIA NIM,
+  Cloudflare AI Gateway, Hugging Face Inference Providers, Together AI, Fireworks AI and Replicate
+- Hugging Face announcements
+- Multiple GitHub repository searches for emerging inference APIs and model-serving platforms
+
+The OpenRouter model API remains monitored by its dedicated model-level pricing and metadata scanner.
+These are configurable seed sources, not a provider allowlist. The engine reads source definitions
+from JSON; new compatible sources can be added without provider-specific code branches.
+
+JSON model catalogues can reveal models currently listed by a hosted inference router. Official
+documentation page fingerprints provide a change signal when a provider updates its API or catalogue
+documentation; they do not extract a structured model list from the page. Authentication-required
+catalogues are not probed with guessed credentials. Sources requiring provider-specific credentials
+must be explicitly configured with a secure secret-backed adapter before they can be monitored.
 
 Discovery categories and access claims are deliberately separate. A model registry entry is not
-proof of hosted inference; open weights are not proof of a free hosted API; zero-priced token
-fields are not proof that all usage is free. Every new finding is reported for human review and
-is never automatically published to `providers.json`.
+proof of hosted inference; a router listing is not proof of direct access from the underlying model
+publisher; open weights are not proof of a free hosted API; zero-priced token fields are not proof
+that all usage is free. Every new finding is reported for human review and is never automatically
+published to `providers.json`.
 
 The monitor stores source fingerprints in `monitor/state/discovery_state.json` and retains
 OpenRouter model snapshots in `monitor/state/openrouter.json`. GitHub Actions runs unit tests

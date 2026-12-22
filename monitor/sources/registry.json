@@ -114,6 +114,221 @@
       "evidenceUrl": "https://docs.github.com/en/rest/search/search#search-repositories",
       "trust": "discovery_signal",
       "baselineOnly": true
+    },
+    {
+      "id": "huggingface-inference-provider-live-model-catalog",
+      "enabled": true,
+      "kind": "model_catalog",
+      "format": "json",
+      "url": "https://router.huggingface.co/v1/models",
+      "recordsPath": "data",
+      "provider": "Hugging Face Inference Providers",
+      "providerId": "huggingface-inference-providers",
+      "providerCategory": "hosted_inference_platform",
+      "sourceRole": "live_inference_router_catalog",
+      "fields": {
+        "id": "id",
+        "name": "name",
+        "created": "created",
+        "ownedBy": "owned_by",
+        "pricing": "pricing",
+        "contextLength": "context_length",
+        "providers": "providers",
+        "architecture": "architecture"
+      },
+      "evidenceUrl": "https://huggingface.co/docs/inference-providers/hub-api",
+      "trust": "official",
+      "baselineOnly": true
+    },
+    {
+      "id": "groq-model-api-reference",
+      "enabled": true,
+      "kind": "provider_documentation",
+      "format": "html",
+      "url": "https://console.groq.com/docs/api-reference",
+      "provider": "Groq",
+      "providerId": "groq",
+      "providerCategory": "direct_api_provider",
+      "sourceRole": "official_documentation_page_fingerprint",
+      "fields": {
+        "title": "title",
+        "url": "url",
+        "contentHash": "content_hash"
+      },
+      "evidenceUrl": "https://console.groq.com/docs/api-reference",
+      "trust": "official",
+      "baselineOnly": true
+    },
+    {
+      "id": "cerebras-inference-docs",
+      "enabled": true,
+      "kind": "provider_documentation",
+      "format": "html",
+      "url": "https://inference-docs.cerebras.ai/quickstart",
+      "provider": "Cerebras",
+      "providerId": "cerebras",
+      "providerCategory": "direct_api_provider",
+      "sourceRole": "official_documentation_page_fingerprint",
+      "fields": {
+        "title": "title",
+        "url": "url",
+        "contentHash": "content_hash"
+      },
+      "evidenceUrl": "https://inference-docs.cerebras.ai/quickstart",
+      "trust": "official",
+      "baselineOnly": true
+    },
+    {
+      "id": "nvidia-nim-model-catalog",
+      "enabled": true,
+      "kind": "provider_documentation",
+      "format": "html",
+      "url": "https://build.nvidia.com/models",
+      "provider": "NVIDIA NIM",
+      "providerId": "nvidia-nim",
+      "providerCategory": "hosted_inference_platform",
+      "sourceRole": "official_documentation_page_fingerprint",
+      "fields": {
+        "title": "title",
+        "url": "url",
+        "contentHash": "content_hash"
+      },
+      "evidenceUrl": "https://docs.api.nvidia.com/nim/reference/llm-apis",
+      "trust": "official",
+      "baselineOnly": true
+    },
+    {
+      "id": "cloudflare-public-model-catalog-docs",
+      "enabled": true,
+      "kind": "provider_documentation",
+      "format": "html",
+      "url": "https://developers.cloudflare.com/api/ai-gateway/catalog/models/",
+      "provider": "Cloudflare AI Gateway",
+      "providerId": "cloudflare-ai-gateway",
+      "providerCategory": "api_aggregator_and_model_catalog",
+      "sourceRole": "official_documentation_page_fingerprint",
+      "fields": {
+        "title": "title",
+        "url": "url",
+        "contentHash": "content_hash"
+      },
+      "evidenceUrl": "https://developers.cloudflare.com/api/ai-gateway/catalog/models/",
+      "trust": "official",
+      "baselineOnly": true
+    },
+    {
+      "id": "huggingface-inference-provider-directory",
+      "enabled": true,
+      "kind": "provider_documentation",
+      "format": "html",
+      "url": "https://huggingface.co/docs/inference-providers/providers",
+      "provider": "Hugging Face Inference Providers",
+      "providerId": "huggingface-inference-providers",
+      "providerCategory": "hosted_inference_platform",
+      "sourceRole": "official_documentation_page_fingerprint",
+      "fields": {
+        "title": "title",
+        "url": "url",
+        "contentHash": "content_hash"
+      },
+      "evidenceUrl": "https://huggingface.co/docs/inference-providers/hub-api",
+      "trust": "official",
+      "baselineOnly": true
+    },
+    {
+      "id": "together-serverless-model-catalog",
+      "enabled": true,
+      "kind": "provider_documentation",
+      "format": "html",
+      "url": "https://docs.together.ai/docs/serverless/models",
+      "provider": "Together AI",
+      "providerId": "together-ai",
+      "providerCategory": "hosted_inference_platform",
+      "sourceRole": "official_documentation_page_fingerprint",
+      "fields": {
+        "title": "title",
+        "url": "url",
+        "contentHash": "content_hash"
+      },
+      "evidenceUrl": "https://docs.together.ai/docs/serverless/models",
+      "trust": "official",
+      "baselineOnly": true
+    },
+    {
+      "id": "fireworks-serverless-inference-docs",
+      "enabled": true,
+      "kind": "provider_documentation",
+      "format": "html",
+      "url": "https://docs.fireworks.ai/getting-started/quickstart",
+      "provider": "Fireworks AI",
+      "providerId": "fireworks-ai",
+      "providerCategory": "hosted_inference_platform",
+      "sourceRole": "official_documentation_page_fingerprint",
+      "fields": {
+        "title": "title",
+        "url": "url",
+        "contentHash": "content_hash"
+      },
+      "evidenceUrl": "https://docs.fireworks.ai/getting-started/quickstart",
+      "trust": "official",
+      "baselineOnly": true
+    },
+    {
+      "id": "replicate-public-model-api-docs",
+      "enabled": true,
+      "kind": "provider_documentation",
+      "format": "html",
+      "url": "https://replicate.com/docs/reference/http/",
+      "provider": "Replicate",
+      "providerId": "replicate",
+      "providerCategory": "hosted_inference_platform",
+      "sourceRole": "official_documentation_page_fingerprint",
+      "fields": {
+        "title": "title",
+        "url": "url",
+        "contentHash": "content_hash"
+      },
+      "evidenceUrl": "https://replicate.com/docs/reference/http/",
+      "trust": "official",
+      "baselineOnly": true
+    },
+    {
+      "id": "google-gemini-model-api-docs",
+      "enabled": true,
+      "kind": "provider_documentation",
+      "format": "html",
+      "url": "https://ai.google.dev/api/models",
+      "provider": "Google Gemini API",
+      "providerId": "google-gemini-api",
+      "providerCategory": "direct_api_provider",
+      "sourceRole": "official_documentation_page_fingerprint",
+      "fields": {
+        "title": "title",
+        "url": "url",
+        "contentHash": "content_hash"
+      },
+      "evidenceUrl": "https://ai.google.dev/gemini-api/docs/models",
+      "trust": "official",
+      "baselineOnly": true
+    },
+    {
+      "id": "google-gemini-pricing-docs",
+      "enabled": true,
+      "kind": "provider_documentation",
+      "format": "html",
+      "url": "https://ai.google.dev/gemini-api/docs/pricing",
+      "provider": "Google Gemini API",
+      "providerId": "google-gemini-api",
+      "providerCategory": "direct_api_provider",
+      "sourceRole": "official_documentation_page_fingerprint",
+      "fields": {
+        "title": "title",
+        "url": "url",
+        "contentHash": "content_hash"
+      },
+      "evidenceUrl": "https://ai.google.dev/gemini-api/docs/pricing",
+      "trust": "official",
+      "baselineOnly": true
     }
   ]
 }

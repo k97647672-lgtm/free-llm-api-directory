@@ -1,0 +1,10 @@
+# Keep the Worker deployment limited to the public website.
+# Do not publish monitor state, source registries, scripts, tests, or project docs.
+/.github/
+/monitor/
+/scripts/
+/tests/
+/README.md
+/SOURCES.md
+/.assetsignore
+/wrangler.jsonc

@@ -42,6 +42,52 @@ class DiscoveryMonitorTests(unittest.TestCase):
         item = {"b": 2, "a": 1}
         self.assertEqual(monitor.fingerprint(item), monitor.fingerprint({"a": 1, "b": 2}))
 
+    def test_rss_fields_are_preserved_without_explicit_mapping(self):
+        source = {
+            "id": "sample-feed",
+            "url": "https://example.invalid/feed.xml",
+            "kind": "announcement_discovery",
+        }
+        first = monitor.normalize(source, {
+            "title": "New model released",
+            "link": "https://example.invalid/post",
+            "pubdate": "2026-12-22",
+        })
+        second = monitor.normalize(source, {
+            "title": "New model released",
+            "link": "https://example.invalid/post",
+            "pubdate": "2026-12-23",
+        })
+        self.assertEqual(first["title"], "New model released")
+        self.assertEqual(first["link"], "https://example.invalid/post")
+        self.assertNotEqual(monitor.fingerprint(first), monitor.fingerprint(second))
+
+    def test_html_content_hash_is_preserved(self):
+        source = {
+            "id": "sample-docs",
+            "url": "https://example.invalid/docs",
+            "kind": "provider_documentation",
+        }
+        first = monitor.normalize(source, {
+            "title": "API docs", "url": source["url"], "content_hash": "hash-a"
+        })
+        second = monitor.normalize(source, {
+            "title": "API docs", "url": source["url"], "content_hash": "hash-b"
+        })
+        self.assertEqual(first["verification_status"], "official_documentation_fingerprint")
+        self.assertNotEqual(monitor.fingerprint(first), monitor.fingerprint(second))
+
+    def test_live_router_catalog_is_not_assumed_free(self):
+        source = {
+            "id": "router-catalog",
+            "url": "https://example.invalid/models",
+            "kind": "model_catalog",
+            "sourceRole": "live_inference_router_catalog",
+        }
+        item = monitor.normalize(source, {"id": "org/model"})
+        self.assertEqual(item["verification_status"], "live_router_model_listing")
+        self.assertEqual(item["access_classification"], "unverified")
+
     def test_seed_feeds_are_baselined_and_not_provider_allowlisted(self):
         registry = monitor.load_json(monitor.REGISTRY_FILE, {"sources": []})
         self.assertNotIn("openrouter-model-catalog", [s["id"] for s in registry["sources"]])
