@@ -10,7 +10,7 @@ on:
         default: false
   schedule:
     - cron: "17 13 * * *"
-  workflow_dispatch:
+    - cron: "37 14 * * 1"
 
 permissions:
   contents: write
@@ -52,14 +52,15 @@ jobs:
           BENCHMARK_CREDENTIALS: ${{ secrets.BENCHMARK_CREDENTIALS }}
           ENABLE_SCHEDULED_BENCHMARKS: ${{ vars.ENABLE_SCHEDULED_BENCHMARKS }}
           MANUAL_CONFIRMATION: ${{ inputs.confirm_authenticated_tests }}
+          SCHEDULE_CRON: ${{ github.event.schedule }}
           BENCHMARK_ENABLED: "true"
-          BENCHMARK_REPEATS: "1"
+          BENCHMARK_REPEATS: "3"
           BENCHMARK_MAX_CALLS: "120"
           BENCHMARK_TIMEOUT_SECONDS: "20"
           BENCHMARK_PAUSE_SECONDS: "2"
         run: |
           approved="false"
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ "$ENABLE_SCHEDULED_BENCHMARKS" = "true" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ "$SCHEDULE_CRON" = "37 14 * * 1" ] && [ "$ENABLE_SCHEDULED_BENCHMARKS" = "true" ]; then
             approved="true"
           elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$MANUAL_CONFIRMATION" = "true" ]; then
             approved="true"
@@ -76,12 +77,12 @@ jobs:
 
       - name: Save discovery and reliability history
         run: |
-          if git diff --quiet -- monitor/state/openrouter.json monitor/state/discovery_state.json; then
-            echo "No discovery state changes to save."
+          git add monitor/state/openrouter.json monitor/state/discovery_state.json benchmarks/latest.json benchmarks/history.json benchmarks/history/
+          if git diff --cached --quiet; then
+            echo "No discovery or benchmark changes to save."
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add monitor/state/openrouter.json monitor/state/discovery_state.json benchmarks/latest.json benchmarks/history.json benchmarks/history/
-            git commit -m "Update multi-source LLM discovery history"
+            git commit -m "Update directory discovery and reliability history"
             git push
           fi
