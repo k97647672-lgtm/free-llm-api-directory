@@ -1,354 +1,285 @@
 #!/usr/bin/env python3
-"""Discover OpenRouter candidates and monitor changes to listed models."""
-
+"""Data-driven multi-source LLM API, hosted inference and model discovery."""
+import hashlib
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PROVIDERS_FILE = ROOT / "providers.json"
-STATE_FILE = ROOT / "monitor/state/openrouter.json"
-
-CATALOG_URL = "https://openrouter.ai/api/v1/models"
-SOURCE_URL = "https://openrouter.ai/models"
-USER_AGENT = "FreeLLMApiDirectory-DiscoveryMonitor/2.0"
+REGISTRY_FILE = ROOT / "monitor/sources/registry.json"
+STATE_FILE = ROOT / "monitor/state/discovery_state.json"
+OPENROUTER_STATE_FILE = ROOT / "monitor/state/openrouter.json"
+UA = "FreeLLMApiDirectory-DiscoveryMonitor/3.0"
+MAX_BYTES = 8_000_000
 
 
 def load_json(path, default):
-    if path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))
-    return default
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
 
 
-def api_request(url, token=None, payload=None):
-    headers = {
-        "Accept": "application/json",
-        "User-Agent": USER_AGENT,
-    }
-    data = None
-    method = "GET"
-
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-
-    if payload is not None:
-        data = json.dumps(payload).encode("utf-8")
-        headers["Content-Type"] = "application/json"
-        headers["X-GitHub-Api-Version"] = "2022-11-28"
-        method = "POST"
-
-    request = urllib.request.Request(
-        url, data=data, headers=headers, method=method
-    )
-
-    with urllib.request.urlopen(request, timeout=40) as response:
-        body = response.read().decode("utf-8")
-        return json.loads(body) if body else {}
+def request_bytes(url):
+    req = urllib.request.Request(url, headers={
+        "User-Agent": UA,
+        "Accept": "application/json, application/rss+xml, application/atom+xml, text/xml, text/html",
+    })
+    with urllib.request.urlopen(req, timeout=35) as response:
+        data = response.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise ValueError("Response exceeded safety size limit")
+    return data
 
 
-def fetch_catalog():
-    payload = api_request(CATALOG_URL)
-    if not isinstance(payload.get("data"), list):
-        raise ValueError("Unexpected OpenRouter catalogue response.")
-    return payload["data"]
+def get_path(value, path):
+    if path in (None, "", "$"):
+        return value
+    current = value
+    for part in path.split("."):
+        if isinstance(current, list):
+            try:
+                current = current[int(part)]
+            except (ValueError, IndexError):
+                return None
+        elif isinstance(current, dict):
+            current = current.get(part)
+        else:
+            return None
+    return current
 
 
-def zero_price_candidate(model):
-    pricing = model.get("pricing") or {}
-    values = [
-        value for value in pricing.values()
-        if value is not None
-    ]
+def parse_source(source):
+    raw = request_bytes(source["url"])
+    fmt = source.get("format", "json").lower()
+    if fmt == "json":
+        payload = json.loads(raw.decode("utf-8"))
+        records = get_path(payload, source.get("recordsPath", "$"))
+        if not isinstance(records, list):
+            raise ValueError("recordsPath did not resolve to a list")
+        return records
+    if fmt in ("rss", "atom", "xml"):
+        root = ET.fromstring(raw)
+        records = []
+        for node in root.iter():
+            if node.tag.rsplit("}", 1)[-1].lower() in ("item", "entry"):
+                record = {}
+                for child in list(node):
+                    key = child.tag.rsplit("}", 1)[-1].lower()
+                    record[key] = (child.text or child.attrib.get("href", "")).strip()
+                records.append(record)
+        return records
+    if fmt == "html":
+        text = raw.decode("utf-8", errors="replace")
+        title = re.findall(r"<title[^>]*>(.*?)</title>", text, re.I | re.S)
+        return [{"title": re.sub(r"\s+", " ", title[0]).strip() if title else source["url"],
+                 "url": source["url"], "content_hash": hashlib.sha256(raw).hexdigest()}]
+    raise ValueError("Unsupported source format: " + fmt)
 
-    if not values:
-        return False
 
-    try:
-        return (
-            float(pricing.get("prompt", -1)) == 0
-            and float(pricing.get("completion", -1)) == 0
-        )
-    except (TypeError, ValueError):
-        return False
+def mapped(record, fields):
+    result = {}
+    for target, path in (fields or {}).items():
+        value = get_path(record, path)
+        if value is not None:
+            result[target] = value
+    return result
 
 
-def snapshot(model):
-    architecture = model.get("architecture") or {}
+def normalize(source, record):
+    item = mapped(record, source.get("fields", {}))
+    item.update({
+        "source_id": source["id"],
+        "source_url": source["url"],
+        "evidence_url": source.get("evidenceUrl", source["url"]),
+        "source_trust": source.get("trust", "unrated"),
+        "discovery_kind": source.get("kind", "unknown"),
+    })
+    for key in ("provider", "providerId", "providerCategory"):
+        if source.get(key):
+            item[{"providerId": "provider_id", "providerCategory": "provider_category"}.get(key, key)] = source[key]
+    kind = source.get("kind")
+    if kind == "model_registry":
+        item.update(access_classification="unverified", verification_status="registry_entry_only",
+                    warning="Registry presence does not establish hosted inference or free API access.")
+    elif kind == "model_catalog":
+        item.update(access_classification="unverified", verification_status="catalogue_candidate",
+                    warning="Catalogue pricing requires complete pricing and eligibility review.")
+    elif kind == "provider_discovery":
+        item.update(verification_status="discovery_lead",
+                    warning="Repository metadata is not proof of a provider-operated API.")
+    else:
+        item["verification_status"] = "announcement_lead"
+    return item
+
+
+def fingerprint(item):
+    return hashlib.sha256(json.dumps(item, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def openrouter_snapshot(model):
+    arch = model.get("architecture") or {}
     return {
         "name": model.get("name"),
         "context_length": model.get("context_length"),
         "pricing": model.get("pricing") or {},
         "architecture": {
-            "input_modalities": architecture.get("input_modalities"),
-            "output_modalities": architecture.get("output_modalities"),
+            "input_modalities": arch.get("input_modalities"),
+            "output_modalities": arch.get("output_modalities"),
         },
     }
 
 
+def fetch_openrouter():
+    payload = json.loads(request_bytes("https://openrouter.ai/api/v1/models").decode())
+    if not isinstance(payload.get("data"), list):
+        raise ValueError("Unexpected OpenRouter catalogue response")
+    return payload["data"]
+
+
+def create_issue(token, repository, title, body):
+    data = json.dumps({"title": title, "body": body}).encode()
+    req = urllib.request.Request(
+        "https://api.github.com/repos/" + repository + "/issues",
+        data=data, method="POST",
+        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json",
+                 "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"},
+    )
+    with urllib.request.urlopen(req, timeout=35) as response:
+        return json.loads(response.read().decode())
+
+
 def main():
-    providers = load_json(PROVIDERS_FILE, {})
-    state = load_json(STATE_FILE, {
-        "alerted_ids": [],
-        "alerted_changes": [],
-        "model_snapshots": {},
-    })
-
-    known_ids = {
-        model["id"]
-        for provider in providers.get("providers", [])
-        if provider.get("id") == "openrouter"
-        for model in provider.get("models", [])
-        if model.get("id")
-    }
-
-    catalog = fetch_catalog()
-    old_snapshots = state.get("model_snapshots", {})
-    alerted_ids = set(state.get("alerted_ids", []))
-    alerted_changes = set(state.get("alerted_changes", []))
-
-    candidates = []
-    changes = []
-
-    for model in catalog:
-        model_id = model.get("id")
-        if not model_id:
+    registry = load_json(REGISTRY_FILE, {"sources": []})
+    state = load_json(STATE_FILE, {"records": {}, "source_errors": {}})
+    if not isinstance(registry.get("sources"), list):
+        raise ValueError("Source registry must contain a sources array")
+    findings, errors = [], {}
+    for source in registry["sources"]:
+        if not source.get("enabled", True):
             continue
+        try:
+            records = parse_source(source)
+            for raw in records:
+                item = normalize(source, raw)
+                identity = item.get("id") or item.get("url") or item.get("title") or item.get("name")
+                key = source["id"] + ":" + str(identity or fingerprint(item))
+                current = fingerprint(item)
+                previous = state.setdefault("records", {}).get(key)
+                if previous != current:
+                    item["change_type"] = "new" if previous is None else "changed"
+                    findings.append(item)
+                state["records"][key] = current
+            print("OK " + source["id"] + ": " + str(len(records)) + " records")
+        except Exception as exc:
+            errors[source.get("id", "unknown")] = str(exc)
+            print("WARN " + source.get("id", "unknown") + ": " + str(exc), file=sys.stderr)
 
-        current = snapshot(model)
-
-        if zero_price_candidate(model) and model_id not in known_ids:
-            if model_id not in alerted_ids:
-                candidates.append({
-                    "id": model_id,
-                    "name": model.get("name") or model_id,
-                    "context_length": model.get("context_length"),
-                    "pricing": model.get("pricing") or {},
-                    "description": (model.get("description") or "")[:500],
+    # Retain the original OpenRouter model-level pricing and metadata monitor.
+    open_state = load_json(OPENROUTER_STATE_FILE, {"model_snapshots": {}, "alerted_ids": [], "alerted_changes": []})
+    try:
+        catalog = fetch_openrouter()
+        known = {m.get("id") for p in load_json(PROVIDERS_FILE, {}).get("providers", [])
+                 if p.get("id") == "openrouter" for m in p.get("models", [])}
+        old = open_state.get("model_snapshots", {})
+        alerted = set(open_state.get("alerted_ids", []))
+        for model in catalog:
+            mid = model.get("id")
+            if not mid:
+                continue
+            current = openrouter_snapshot(model)
+            pricing = model.get("pricing") or {}
+            try:
+                zero = float(pricing.get("prompt", -1)) == 0 and float(pricing.get("completion", -1)) == 0
+            except (TypeError, ValueError):
+                zero = False
+            if zero and mid not in known and mid not in alerted:
+                findings.append({
+                    "source_id": "openrouter-model-catalog", "source_url": "https://openrouter.ai/api/v1/models",
+                    "evidence_url": "https://openrouter.ai/collections/free-models", "discovery_kind": "model_catalog",
+                    "change_type": "new", "provider": "OpenRouter", "provider_id": "openrouter",
+                    "id": mid, "name": model.get("name") or mid, "pricing": pricing,
+                    "context_length": model.get("context_length"), "description": (model.get("description") or "")[:500],
+                    "access_classification": "unverified", "verification_status": "zero_price_candidate",
+                    "warning": "Zero prompt/completion prices do not prove all API usage is free.",
                 })
-
-        if model_id in known_ids and model_id in old_snapshots:
-            previous = old_snapshots[model_id]
-            if current != previous:
-                fingerprint = json.dumps(
-                    [model_id, current],
-                    sort_keys=True,
-                    separators=(",", ":"),
-                )
-                import hashlib
-                change_id = hashlib.sha256(
-                    fingerprint.encode("utf-8")
-                ).hexdigest()
-
-                if change_id not in alerted_changes:
-                    changes.append({
-                        "id": model_id,
-                        "name": model.get("name") or model_id,
-                        "previous": previous,
-                        "current": current,
-                        "change_id": change_id,
-                    })
+            if mid in known and mid in old and current != old[mid]:
+                change = {"id": mid, "name": model.get("name") or mid, "previous": old[mid], "current": current}
+                findings.append({
+                    "source_id": "openrouter-model-catalog", "source_url": "https://openrouter.ai/api/v1/models",
+                    "evidence_url": "https://openrouter.ai/docs/api-reference/limits", "discovery_kind": "model_change",
+                    "change_type": "changed", "provider": "OpenRouter", "provider_id": "openrouter",
+                    **change, "verification_status": "catalogue_change",
+                })
+        open_state["model_snapshots"] = {m["id"]: openrouter_snapshot(m) for m in catalog if m.get("id")}
+        open_state["catalogue_model_count"] = len(catalog)
+        open_state["last_checked"] = datetime.now(timezone.utc).isoformat()
+        OPENROUTER_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        OPENROUTER_STATE_FILE.write_text(json.dumps(open_state, indent=2) + "\n", encoding="utf-8")
+    except Exception as exc:
+        errors["openrouter-model-catalog"] = str(exc)
+        print("WARN OpenRouter: " + str(exc), file=sys.stderr)
 
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-
-    new_snapshots = {
-        model["id"]: snapshot(model)
-        for model in catalog
-        if model.get("id")
-    }
-
-    if not candidates and not changes:
-        state["model_snapshots"] = new_snapshots
-        state["last_checked"] = now
-        state["catalogue_model_count"] = len(catalog)
-        STATE_FILE.write_text(
-            json.dumps(state, indent=2) + "\n",
-            encoding="utf-8",
-        )
-        print("No new candidates or tracked model changes found.")
-        return
-
-    lines = [
-        "## LLM discovery and change report",
-        "",
-        f"**Detected:** {now}",
-        "**Provider:** OpenRouter",
-        f"**Catalogue:** {SOURCE_URL}",
-        f"**API source:** {CATALOG_URL}",
-        "",
-        "> Automated findings require human verification. "
-        "Nothing in this report is automatically added to the directory.",
-        "",
-    ]
-
-    for item in candidates:
-        lines.extend([
-            f"<!-- llm-discovery-id:{item['id']} -->",
-            f"### New candidate: {item['name']}",
-            f"- **Model ID:** `{item['id']}`",
-            "- **Classification:** Zero-priced candidate; free API access not confirmed.",
-            f"- **Context length:** {item['context_length'] or 'Not supplied'}",
-            f"- **Pricing data:** `{json.dumps(item['pricing'], sort_keys=True)}`",
-            f"- **Catalogue:** {SOURCE_URL}",
-            "",
-        ])
-        if item["description"]:
-            lines.extend([item["description"], ""])
-
-    for item in changes:
-        lines.extend([
-            f"<!-- llm-change-id:{item['change_id']} -->",
-            f"### Existing model changed: {item['name']}",
-            f"- **Model ID:** `{item['id']}`",
-            f"- **Previous data:** `{json.dumps(item['previous'], sort_keys=True)}`",
-            f"- **Current data:** `{json.dumps(item['current'], sort_keys=True)}`",
-            "",
-        ])
-
-    lines.extend([
-        "## Human review checklist",
-        "- [ ] Verify the model or change against official provider documentation.",
-        "- [ ] Check the complete pricing schedule, including non-token charges.",
-        "- [ ] Confirm free-tier quotas, eligibility, and payment requirements.",
-        "- [ ] Confirm model availability and API compatibility.",
-        "- [ ] Update `providers.json` only after verification.",
-        "",
-        "**Important:** Zero prompt and completion prices do not prove that "
-        "all API usage is free.",
-    ])
-
-    issue_body = "\n".join(lines)
-    token = os.environ.get("GITHUB_TOKEN")
-    repository = os.environ.get("GITHUB_REPOSITORY")
-
-    if not token or not repository:
-        print("Local review only: no GitHub Issue was created.")
-        print(issue_body)
-        print("Pending notifications have not been marked as sent.")
-        return
-
-    issues_url = (
-        f"https://api.github.com/repos/{repository}/issues"
-        "?state=open&per_page=100"
-    )
-    open_issues = api_request(issues_url, token)
-    existing_bodies = [
-        issue.get("body") or ""
-        for issue in open_issues
-        if "pull_request" not in issue
-    ]
-
-    existing_markers = "\n".join(existing_bodies)
-
-    candidates = [
-        item for item in candidates
-        if f"<!-- llm-discovery-id:{item['id']} -->"
-        not in existing_markers
-    ]
-
-    changes = [
-        item for item in changes
-        if f"<!-- llm-change-id:{item['change_id']} -->"
-        not in existing_markers
-    ]
-
-    if not candidates and not changes:
-        print("All findings are already covered by open GitHub Issues.")
-        return
-
-    lines = [
-        line for line in lines
-        if not any(
-            marker in line
-            for marker in (
-                "<!-- llm-discovery-id:",
-                "<!-- llm-change-id:",
-            )
-        )
-    ]
-    # Rebuild the report using only findings not already reported.
-    report = [
-        "## LLM discovery and change report",
-        "",
-        f"**Detected:** {now}",
-        "**Provider:** OpenRouter",
-        f"**Catalogue:** {SOURCE_URL}",
-        f"**API source:** {CATALOG_URL}",
-        "",
-        "> Findings require human verification. Nothing is automatically published.",
-        "",
-    ]
-
-    for item in candidates:
-        report.extend([
-            f"<!-- llm-discovery-id:{item['id']} -->",
-            f"### New candidate: {item['name']}",
-            f"- **Model ID:** `{item['id']}`",
-            "- **Classification:** Zero-priced candidate; free API access not confirmed.",
-            f"- **Context length:** {item['context_length'] or 'Not supplied'}",
-            f"- **Pricing data:** `{json.dumps(item['pricing'], sort_keys=True)}`",
-            f"- **Catalogue:** {SOURCE_URL}",
-            "",
-            item["description"],
-            "",
-        ])
-
-    for item in changes:
-        report.extend([
-            f"<!-- llm-change-id:{item['change_id']} -->",
-            f"### Existing model changed: {item['name']}",
-            f"- **Model ID:** `{item['id']}`",
-            f"- **Previous:** `{json.dumps(item['previous'], sort_keys=True)}`",
-            f"- **Current:** `{json.dumps(item['current'], sort_keys=True)}`",
-            "",
-        ])
-
-    report.extend([
-        "## Human review checklist",
-        "- [ ] Verify official provider documentation.",
-        "- [ ] Check complete pricing, including non-token charges.",
-        "- [ ] Confirm free-tier quotas and payment requirements.",
-        "- [ ] Confirm API availability and compatibility.",
-        "- [ ] Update `providers.json` only after verification.",
-        "",
-        "> Zero prompt and completion prices do not prove all API usage is free.",
-    ])
-
-    title = (
-        f"LLM discovery review — {len(candidates)} new candidate(s), "
-        f"{len(changes)} change(s)"
-    )
-
-    issue = api_request(
-        f"https://api.github.com/repos/{repository}/issues",
-        token,
-        {"title": title, "body": "\n".join(report)},
-    )
-
-    print(f"GitHub Issue created: {issue.get('html_url')}")
-
-    alerted_ids.update(item["id"] for item in candidates)
-    alerted_changes.update(item["change_id"] for item in changes)
-
-    state["alerted_ids"] = sorted(alerted_ids)
-    state["alerted_changes"] = sorted(alerted_changes)
-    state["model_snapshots"] = new_snapshots
     state["last_checked"] = now
-    state["catalogue_model_count"] = len(catalog)
+    state["source_errors"] = errors
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    STATE_FILE.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    if not findings:
+        print("No new or changed discovery records.")
+        return
 
-    STATE_FILE.write_text(
-        json.dumps(state, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    lines = [
+        "## Multi-source LLM discovery report", "", "**Detected:** " + now,
+        "**New or changed records:** " + str(len(findings)),
+        "**Source errors:** " + str(len(errors)), "",
+        "> Findings are discovery leads, not verified access claims. Nothing is automatically published to providers.json.", "",
+    ]
+    for item in findings:
+        marker = "llm-discovery-" + fingerprint(item)[:20]
+        lines.extend([
+            "<!-- " + marker + " -->",
+            "### " + str(item.get("change_type", "updated")).title() + ": " +
+            str(item.get("name") or item.get("title") or item.get("id") or item.get("url") or "Unlabelled record"),
+            "- **Discovery type:** " + str(item.get("discovery_kind")),
+            "- **Provider:** " + str(item.get("provider", "Not established")),
+            "- **Provider category:** " + str(item.get("provider_category", "unclassified")),
+            "- **Access classification:** " + str(item.get("access_classification", "unverified")),
+            "- **Verification:** " + str(item.get("verification_status", "unverified")),
+            "- **Source:** " + str(item.get("source_url")),
+            "- **Evidence:** " + str(item.get("evidence_url")),
+            "- **Record:** " + json.dumps(item, sort_keys=True, default=str)[:2200], "",
+        ])
+    lines.extend([
+        "## Human verification checklist",
+        "- [ ] Confirm the organization and provider-operated service.",
+        "- [ ] Confirm whether it exposes a callable hosted inference API.",
+        "- [ ] Verify official API documentation, endpoint, authentication and compatibility.",
+        "- [ ] Verify full pricing, quotas, eligibility, card requirements and trial expiry.",
+        "- [ ] Distinguish open weights and registry listings from hosted inference.",
+        "- [ ] Update providers.json only after evidence review.",
+    ])
+    if errors:
+        lines.extend(["", "## Sources requiring attention"] +
+                     ["- " + key + ": " + value for key, value in errors.items()])
+    token, repository = os.environ.get("GITHUB_TOKEN"), os.environ.get("GITHUB_REPOSITORY")
+    if not token or not repository:
+        print("Local dry run; no GitHub Issue created.")
+        print("\n".join(lines))
+        return
+    issue = create_issue(token, repository,
+                         "LLM discovery review — " + str(len(findings)) + " new or changed record(s)",
+                         "\n".join(lines))
+    print("GitHub Issue created: " + str(issue.get("html_url", "(URL unavailable)")))
 
 
 if __name__ == "__main__":
     try:
         main()
     except (Exception, urllib.error.URLError) as error:
-        print(f"DISCOVERY MONITOR ERROR: {error}", file=sys.stderr)
+        print("DISCOVERY MONITOR ERROR: " + str(error), file=sys.stderr)
         sys.exit(1)
