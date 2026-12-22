@@ -123,10 +123,7 @@ The benchmark engine is deliberately separate from the provider catalogue, disco
 
 ### What it measures
 
-Each eligible model is tested with three fixed synthetic tasks:
-- Exact instruction following (return a marker string).
-- Arithmetic correctness (19 × 23).
-- Structured output correctness (a JSON object with exact values).
+The current versioned default suite contains six deterministic tasks covering exact instruction following, arithmetic multiplication and percentages, and exact JSON object/array output. Task definitions and expected answers are loaded from `benchmarks/task_suites/default.json`; add tasks there using a supported evaluator instead of editing provider/model logic.
 
 The report records HTTP availability, median and p95 latency, protocol integrity, task pass rate, per-task outcomes, repeatability, error classes, sample count, and a transparent 100-point score:
 - Availability: 35 points
@@ -158,7 +155,7 @@ Supported authenticated adapters currently include OpenAI-compatible chat-comple
 
 This is an operational canary suite, not an SLA, uptime guarantee, formal cross-region benchmark, or comprehensive evaluation of reasoning, coding, multimodal performance, safety, or long-context quality. GitHub-hosted `ubuntu-latest` does not guarantee a fixed geographic region. Latency comparisons are therefore only indicative and should be repeated over consistent windows and infrastructure.
 
-A true multi-region benchmark requires controlled runners or independent probes in named regions. Longitudinal uptime needs frequent scheduled probes and enough samples to calculate defensible availability windows. More comprehensive task-quality testing needs versioned task sets, validated reference answers, category-specific scoring, and human-reviewed evaluation. Those capabilities should be added as separate, versioned components; they must not be implied by the current canary score.
+The independent probe infrastructure is now implemented: signed per-probe report ingestion, a standalone host agent, suite-version-aware cross-region aggregation, stale-probe health monitoring, and site panels for regional comparisons and observed probe status. It is not yet operational until the Worker is deployed and independent hosts are provisioned with unique credentials. Region labels remain operator-declared and unverified. Longitudinal uptime still requires frequent scheduled probes and enough samples to calculate defensible availability windows. More comprehensive task-quality testing needs category-specific scoring and human-reviewed evaluation; the current canary score must not be presented as a comprehensive model ranking.
 
 Benchmark results are evidence for human review. They do not automatically change `providers.json`, access classifications, discovery findings, or default model recommendations. The directory's original discovery, verification, comparison, quick-start, configuration, playground, and multilingual features remain the core product.
 
@@ -220,3 +217,8 @@ The signed ingestion Worker, probe agent and aggregation workflow are implemente
 
 
 Probe health monitoring discovers every previously observed probe ID from report history and flags agents that have not reported within the configured stale threshold (36 hours by default). It does not need a static probe list and explicitly reports that never-seen agents cannot be detected. The site displays observed healthy/stale probe counts and per-region benchmark comparisons when an aggregate is published.
+
+
+### Independent probe operations
+
+The separate ingestion Worker is deployed only through its own manually approved workflow and never changes the public site's Wrangler configuration. Per-probe HMAC keys authenticate each agent independently. Reports are stored create-only on the dedicated `probe-reports` branch, and the aggregation workflow commits only aggregate/health JSON to the selected review branch. The health monitor discovers observed probes dynamically and flags stale agents after 36 hours by default. It cannot detect a probe that has never checked in. See `probe-ingest/README.md` for deployment, secrets, host setup, and optional systemd scheduling.
