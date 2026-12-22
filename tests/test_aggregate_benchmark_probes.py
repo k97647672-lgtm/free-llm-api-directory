@@ -1,6 +1,12 @@
+import importlib.util
 import unittest
+from pathlib import Path
 
-from scripts.aggregate_benchmark_probes import aggregate_documents
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "aggregate_benchmark_probes.py"
+SPEC = importlib.util.spec_from_file_location("aggregate_benchmark_probes", SCRIPT)
+aggregator = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(aggregator)
+aggregate_documents = aggregator.aggregate_documents
 
 
 def report(run_id, probe_id, region, score=90):
