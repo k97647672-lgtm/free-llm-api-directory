@@ -38,6 +38,12 @@ class ReliabilityBenchmarkTests(unittest.TestCase):
             else:
                 os.environ["BENCHMARK_MODEL_IDS"] = old
 
+    def test_call_budget_is_divided_fairly_across_selected_models(self):
+        self.assertEqual(2, bench.fair_repeats(5, 30, 3))
+        self.assertEqual(3, bench.fair_repeats(1, 9, 5))
+        self.assertEqual(0, bench.fair_repeats(5, 10, 3))
+        self.assertEqual(0, bench.fair_repeats(0, 100, 3))
+
     def test_provider_endpoint_requires_https_and_resolves_account_id(self):
         provider = {"baseUrl": "https://api.example.test/v1", "accountIdRequired": False}
         self.assertEqual("https://api.example.test/v1", bench.provider_base_url(provider, {}, {}))
