@@ -117,6 +117,30 @@ class DiscoveryMonitorTests(unittest.TestCase):
             ["pricing"],
         )
 
+    def test_metric_change_categories_separate_pricing_quota_and_reset(self):
+        fields = ["pricing", "free_tier", "requests_per_day", "reset_timezone", "name"]
+        self.assertEqual(
+            monitor.metric_change_categories(fields),
+            ["free_access", "pricing", "quota", "reset_policy"],
+        )
+
+    def test_structured_provider_metrics_are_unverified_review_candidates(self):
+        source = {
+            "id": "official-provider-metrics",
+            "url": "https://api.example.com/public-metrics",
+            "kind": "provider_pricing_quota",
+            "trust": "official",
+            "provider": "Example Provider",
+        }
+        item = monitor.normalize(source, {
+            "id": "model-a",
+            "pricing": {"input": "0.1"},
+            "free_quota": {"requests_per_day": 100},
+        })
+        self.assertEqual(item["verification_status"], "official_structured_metrics_candidate")
+        self.assertEqual(item["access_classification"], "unverified")
+        self.assertIn("confirm scope", item["warning"])
+
     def test_openrouter_zero_price_requires_both_token_prices(self):
         self.assertTrue(
             float({"prompt": "0", "completion": "0"}.get("prompt")) == 0
