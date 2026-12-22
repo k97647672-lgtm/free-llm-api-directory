@@ -1,14 +1,14 @@
 {
   "lastRefreshed": "2026-12-22",
-  "refreshNote": "Access classifications distinguish free model variants, recurring free tiers, developer evaluation access, legacy eligibility and temporary trials. Always verify current provider terms and quotas. Cloudflare Workers AI's free access is a shared 10,000-Neuron daily allocation; model-specific paid-only restrictions are called out.",
+  "refreshNote": "Access classifications distinguish free model variants, recurring free tiers, developer evaluation access, legacy eligibility and temporary trials. Always verify current provider terms and quotas. Cloudflare Workers AI's free access is a shared 10,000-Neuron daily allocation; model-specific paid-only restrictions are called out. Google AI Studio's recurring free tier now includes selected current Gemini models; older Gemini 2.5 access remains separately marked as legacy-restricted.",
   "providers": [
     {
       "id": "google-ai-studio",
       "name": "Google AI Studio / Gemini API",
-      "status": "legacy_restricted",
-      "freeLabel": "Legacy model — verify account eligibility",
+      "status": "free_tier",
+      "freeLabel": "Recurring free tier · selected Gemini models",
       "signup": "Google account + API key",
-      "card": "No billing account for free tier",
+      "card": "No payment method or Cloud Billing account for eligible Free-tier models; linking billing moves the project to paid usage",
       "phone": "May be required for account/project verification; not consistently documented",
       "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
       "keyUrl": "https://aistudio.google.com/api-keys",
@@ -31,12 +31,51 @@
           "free": false,
           "accessType": "legacy_restricted",
           "accessLabel": "Legacy / eligibility restricted"
+        },
+        {
+          "id": "gemini-3.8-flash",
+          "name": "Gemini 3.8 Flash",
+          "context": "1,048,576 tokens (verify current model card)",
+          "limits": "Free input/output tokens on eligible Free-tier projects; RPM / TPM / RPD are project-specific and shown in Google AI Studio. Search grounding is not included in the free model tier.",
+          "modalities": [
+            "text",
+            "image",
+            "audio",
+            "video"
+          ],
+          "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+          "model": "gemini-3.8-flash",
+          "apiStyle": "google",
+          "free": true,
+          "accessType": "free_tier",
+          "accessLabel": "Free tier · project quota"
+        },
+        {
+          "id": "gemini-3.5-flash-lite",
+          "name": "Gemini 3.5 Flash-Lite",
+          "context": "Check current model card",
+          "limits": "Free input/output tokens on eligible Free-tier projects; RPM / TPM / RPD are project-specific and shown in Google AI Studio. Search grounding is not included in the free model tier.",
+          "modalities": [
+            "text",
+            "image",
+            "audio",
+            "video"
+          ],
+          "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+          "model": "gemini-3.5-flash-lite",
+          "apiStyle": "google",
+          "free": true,
+          "accessType": "free_tier",
+          "accessLabel": "Free tier · project quota"
         }
       ],
-      "notes": "Gemini 2.5 Flash availability for new accounts is not confirmed here. Check the current Gemini model catalog and your AI Studio account before relying on it.",
+      "notes": "Google AI Studio offers a recurring no-cost Gemini Developer API tier without a payment method for selected models. Gemini 3.8 Flash and Gemini 3.5 Flash-Lite are listed as free of charge for standard input/output on the official pricing page. Free-tier rate limits vary by model and project; check the active project's limits in Google AI Studio rather than relying on a universal quota. Free-tier prompts and responses may be used to improve Google's products. The existing Gemini 2.5 Flash entry is retained as legacy / eligibility restricted because Google limits access to users who previously used 2.5 models. Google Search grounding is not included in the free tier for Gemini 3.8 Flash; do not assume the free model allowance covers grounding.",
       "sources": [
-        "https://ai.google.dev/gemini-api/docs/get-started",
-        "https://ai.google.dev/gemini-api/docs/rate-limits"
+        "https://ai.google.dev/gemini-api/docs/pricing",
+        "https://ai.google.dev/gemini-api/docs/rate-limits",
+        "https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash",
+        "https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite",
+        "https://ai.google.dev/gemini-api/docs/terms"
       ]
     },
     {
