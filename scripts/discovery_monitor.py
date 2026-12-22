@@ -121,6 +121,14 @@ def fingerprint(item):
     return hashlib.sha256(json.dumps(item, sort_keys=True, default=str).encode()).hexdigest()
 
 
+def is_first_baseline(source, state, previous):
+    return (
+        source.get("baselineOnly", False)
+        and source["id"] not in state.get("baselined_sources", [])
+        and previous is None
+    )
+
+
 def openrouter_snapshot(model):
     arch = model.get("architecture") or {}
     return {
@@ -171,12 +179,7 @@ def main():
                 current = fingerprint(item)
                 previous = state.setdefault("records", {}).get(key)
                 if previous != current:
-                    first_baseline = (
-                        source.get("baselineOnly", False)
-                        and source["id"] not in state.setdefault("baselined_sources", [])
-                        and previous is None
-                    )
-                    if not first_baseline:
+                    if not is_first_baseline(source, state, previous):
                         item["change_type"] = "new" if previous is None else "changed"
                         findings.append(item)
                 state["records"][key] = current
