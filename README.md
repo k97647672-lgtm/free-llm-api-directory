@@ -80,3 +80,9 @@ Sources marked `baselineOnly` suppress alerts only during their first successful
 After that baseline is recorded, newly appearing records and changed records are eligible
 for GitHub Issue review. This avoids both first-run alert floods and permanently suppressing
 future discoveries.
+
+## Cloudflare Workers AI setup
+
+The catalogue includes Cloudflare Workers AI as a recurring, usage-limited free tier. Cloudflare documents a shared allocation of 10,000 Neurons per day, resetting at 00:00 UTC. Neurons measure model compute, so the number of requests varies by model and prompt size; this is not an unlimited or fixed-request allowance.
+
+The OpenAI-compatible API base URL contains an `{account_id}` placeholder. Replace it with your Cloudflare Account ID and use an API token with the required Workers AI permissions. The browser playground asks for the Account ID when Cloudflare is selected. Only models documented as eligible for the Workers Free plan are listed; some other Workers AI models require a paid plan or prepaid AI Gateway credits. Check the official pricing and model pages before use.
