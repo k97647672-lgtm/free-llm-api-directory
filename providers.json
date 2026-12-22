@@ -1,12 +1,12 @@
 {
   "lastRefreshed": "2026-12-22",
-  "refreshNote": "Access requirements and quotas change frequently. Confirm on the provider's official pages before relying on them.",
+  "refreshNote": "Access classifications distinguish free model variants, recurring free tiers, developer evaluation access, legacy eligibility and temporary trials. Always verify current provider terms and quotas.",
   "providers": [
     {
       "id": "google-ai-studio",
       "name": "Google AI Studio / Gemini API",
-      "status": "free_tier",
-      "freeLabel": "Free tier (quota-limited)",
+      "status": "legacy_restricted",
+      "freeLabel": "Legacy model — verify account eligibility",
       "signup": "Google account + API key",
       "card": "No billing account for free tier",
       "phone": "May be required for account/project verification; not consistently documented",
@@ -28,10 +28,12 @@
           "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
           "model": "gemini-2.5-flash",
           "apiStyle": "google",
-          "free": true
+          "free": false,
+          "accessType": "legacy_restricted",
+          "accessLabel": "Legacy / eligibility restricted"
         }
       ],
-      "notes": "Free-tier model availability and quotas vary by region and can change. The provider's live limits page is authoritative.",
+      "notes": "Gemini 2.5 Flash availability for new accounts is not confirmed here. Check the current Gemini model catalog and your AI Studio account before relying on it.",
       "sources": [
         "https://ai.google.dev/gemini-api/docs/get-started",
         "https://ai.google.dev/gemini-api/docs/rate-limits"
@@ -53,7 +55,7 @@
           "id": "openrouter/free",
           "name": "Free Models Router",
           "context": "Up to 200,000 tokens (depends on routed model)",
-          "limits": "Free variants: 20 RPM / 50 requests per day under standard free account conditions",
+          "limits": "Standard free-account cap: 20 RPM / 50 requests per day. Higher daily limits may apply after purchasing credits; model availability varies.",
           "modalities": [
             "text",
             "image input (model-dependent)",
@@ -62,23 +64,27 @@
           "baseUrl": "https://openrouter.ai/api/v1",
           "model": "openrouter/free",
           "apiStyle": "openai",
-          "free": true
+          "free": true,
+          "accessType": "free_model",
+          "accessLabel": "Free model · $0/token"
         },
         {
           "id": "meta-llama/llama-3.3-70b-instruct:free",
           "name": "Llama 3.3 70B Instruct (free variant)",
           "context": "Provider/model dependent; check model card",
-          "limits": "Free-variant account cap: 20 RPM / 50 RPD; model-specific limits also apply",
+          "limits": "Standard free-account cap: 20 RPM / 50 requests per day. Higher daily limits may apply after purchasing credits; model availability varies.",
           "modalities": [
             "text"
           ],
           "baseUrl": "https://openrouter.ai/api/v1",
           "model": "meta-llama/llama-3.3-70b-instruct:free",
           "apiStyle": "openai",
-          "free": true
+          "free": true,
+          "accessType": "free_model",
+          "accessLabel": "Free model · $0/token"
         }
       ],
-      "notes": "Free variants end in :free. OpenRouter says these are free of model charges, but availability and model-level limits vary. Router may choose among available models.",
+      "notes": "Free variants have no model charge, but are subject to account-level request caps and changing model availability. Purchasing credits can increase daily limits.",
       "sources": [
         "https://openrouter.ai/collections/free-models",
         "https://openrouter.ai/docs/faq",
@@ -101,30 +107,34 @@
           "id": "openai/gpt-oss-120b",
           "name": "GPT OSS 120B",
           "context": "131,072 tokens",
-          "limits": "Free-plan limits vary by model; check your console limits page",
+          "limits": "Free plan: 10 RPM / 100 RPD / 8K TPM / 200K TPD",
           "modalities": [
             "text"
           ],
           "baseUrl": "https://api.groq.com/openai/v1",
           "model": "openai/gpt-oss-120b",
           "apiStyle": "openai",
-          "free": true
+          "free": true,
+          "accessType": "free_tier",
+          "accessLabel": "Free developer tier · quota-limited"
         },
         {
           "id": "openai/gpt-oss-20b",
           "name": "GPT OSS 20B",
           "context": "131,072 tokens (confirm current model card)",
-          "limits": "Free-plan limits vary by model; check your console limits page",
+          "limits": "Free plan: 10 RPM / 100 RPD / 8K TPM / 200K TPD",
           "modalities": [
             "text"
           ],
           "baseUrl": "https://api.groq.com/openai/v1",
           "model": "openai/gpt-oss-20b",
           "apiStyle": "openai",
-          "free": true
+          "free": true,
+          "accessType": "free_tier",
+          "accessLabel": "Free developer tier · quota-limited"
         }
       ],
-      "notes": "Groq publishes per-model RPM, RPD, TPM and TPD quotas. The exact limits shown in your account are authoritative.",
+      "notes": "Published free-plan quotas for these GPT OSS models are 10 RPM, 100 RPD, 8K TPM and 200K TPD. Account console limits are authoritative.",
       "sources": [
         "https://console.groq.com/docs/rate-limits",
         "https://console.groq.com/docs/models"
@@ -133,8 +143,8 @@
     {
       "id": "cerebras",
       "name": "Cerebras Inference",
-      "status": "trial_not_permanent",
-      "freeLabel": "$5 one-time trial credit (not permanently free)",
+      "status": "trial",
+      "freeLabel": "$5 trial credit — expires after 30 days",
       "signup": "Account + API key",
       "card": "Verified payment method required to activate $5 trial",
       "phone": "Not clearly stated in public quickstart",
@@ -143,20 +153,22 @@
       "docsUrl": "https://inference-docs.cerebras.ai/quickstart",
       "models": [
         {
-          "id": "qwen-3-8-27b",
+          "id": "qwen-3.8-27b",
           "name": "Qwen 3.8 27B",
           "context": "Check current model catalog",
-          "limits": "Trial limits are per-model; $5 credit expires after 30 days",
+          "limits": "Free Trial: 300 RPM / 150K uncached TPM / 750K total TPM; $5 credit expires after 30 days",
           "modalities": [
             "text"
           ],
           "baseUrl": "https://api.cerebras.ai/v1",
-          "model": "qwen-3-8-27b",
+          "model": "qwen-3.8-27b",
           "apiStyle": "openai",
-          "free": false
+          "free": false,
+          "accessType": "trial",
+          "accessLabel": "Temporary trial · $5 credit"
         }
       ],
-      "notes": "Included for transparency, but it is a time-limited trial rather than an always-free API tier.",
+      "notes": "The $5 trial credit is temporary and expires after 30 days. This is not a permanently free API tier.",
       "sources": [
         "https://inference-docs.cerebras.ai/support/rate-limits",
         "https://inference-docs.cerebras.ai/quickstart"
@@ -165,8 +177,8 @@
     {
       "id": "nvidia",
       "name": "NVIDIA API Catalog / NIM",
-      "status": "trial",
-      "freeLabel": "No-cost evaluation access (limits vary)",
+      "status": "developer_access",
+      "freeLabel": "Free developer evaluation access",
       "signup": "NVIDIA Developer account + API key",
       "card": "No general payment method stated for catalog evaluation",
       "phone": "Not specified; verification may vary",
@@ -176,19 +188,21 @@
       "models": [
         {
           "id": "nvidia/llama-3.1-nemotron-70b-instruct",
-          "name": "NIM hosted model (example; verify availability)",
+          "name": "NIM hosted model — verify catalog availability",
           "context": "Model-specific; check catalog",
-          "limits": "Trial call limits vary by model and concurrent demand",
+          "limits": "Evaluation limits vary by model and account; verify in NVIDIA Build",
           "modalities": [
             "text"
           ],
           "baseUrl": "https://integrate.api.nvidia.com/v1",
           "model": "nvidia/llama-3.1-nemotron-70b-instruct",
           "apiStyle": "openai",
-          "free": false
+          "free": false,
+          "accessType": "developer_access",
+          "accessLabel": "Developer evaluation · non-production"
         }
       ],
-      "notes": "Treat as evaluation access, not a guaranteed permanent free production quota. Current per-model access is shown in the NVIDIA catalog/account.",
+      "notes": "NVIDIA Developer Program members can access NIM API endpoints for prototyping and evaluation while eligible. Production use requires the applicable NVIDIA AI Enterprise license. Verify the model is currently available in the catalog.",
       "sources": [
         "https://docs.api.nvidia.com/nim/docs/product",
         "https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf"
