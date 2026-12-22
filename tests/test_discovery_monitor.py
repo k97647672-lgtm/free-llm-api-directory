@@ -47,6 +47,19 @@ class DiscoveryMonitorTests(unittest.TestCase):
         self.assertNotIn("openrouter-model-catalog", [s["id"] for s in registry["sources"]])
         self.assertTrue(all(s.get("baselineOnly") for s in registry["sources"]))
 
+    def test_baseline_suppresses_only_initial_existing_records(self):
+        source = {"id": "feed-a", "baselineOnly": True}
+        initial_state = {"baselined_sources": []}
+        self.assertTrue(monitor.is_first_baseline(source, initial_state, None))
+
+        completed_state = {"baselined_sources": ["feed-a"]}
+        self.assertFalse(monitor.is_first_baseline(source, completed_state, None))
+        self.assertFalse(monitor.is_first_baseline(source, completed_state, "old-fingerprint"))
+
+    def test_non_baseline_sources_alert_on_first_record(self):
+        source = {"id": "feed-b"}
+        self.assertFalse(monitor.is_first_baseline(source, {"baselined_sources": []}, None))
+
     def test_openrouter_zero_price_requires_both_token_prices(self):
         self.assertTrue(
             float({"prompt": "0", "completion": "0"}.get("prompt")) == 0
