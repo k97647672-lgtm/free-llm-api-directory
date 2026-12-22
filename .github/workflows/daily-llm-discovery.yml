@@ -1,9 +1,16 @@
 name: Daily LLM Discovery
 
 on:
+  workflow_dispatch:
+    inputs:
+      confirm_authenticated_tests:
+        description: "I approve one bounded benchmark run that may consume provider quotas"
+        required: true
+        type: boolean
+        default: false
   schedule:
     - cron: "17 13 * * *"
-  workflow_dispatch:
+    - cron: "37 14 * * 1"
 
 permissions:
   contents: write
@@ -31,20 +38,52 @@ jobs:
       - name: Run discovery unit tests
         run: python -m unittest discover -s tests -v
 
+      - name: Validate provider catalogue
+        run: python scripts/validate_providers.py
+
       - name: Run multi-source discovery monitor
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: python scripts/discovery_monitor.py
 
-      - name: Save discovery history
+      - name: Run integrated reliability benchmark when explicitly enabled
+        env:
+          BENCHMARK_CREDENTIALS: ${{ secrets.BENCHMARK_CREDENTIALS }}
+          ENABLE_SCHEDULED_BENCHMARKS: ${{ vars.ENABLE_SCHEDULED_BENCHMARKS }}
+          MANUAL_CONFIRMATION: ${{ inputs.confirm_authenticated_tests }}
+          SCHEDULE_CRON: ${{ github.event.schedule }}
+          BENCHMARK_ENABLED: "true"
+          BENCHMARK_REPEATS: "3"
+          BENCHMARK_MAX_CALLS: "120"
+          BENCHMARK_TIMEOUT_SECONDS: "20"
+          BENCHMARK_PAUSE_SECONDS: "2"
         run: |
-          if git diff --quiet -- monitor/state/openrouter.json monitor/state/discovery_state.json; then
-            echo "No discovery state changes to save."
+          approved="false"
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ "$SCHEDULE_CRON" = "37 14 * * 1" ] && [ "$ENABLE_SCHEDULED_BENCHMARKS" = "true" ]; then
+            approved="true"
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$MANUAL_CONFIRMATION" = "true" ]; then
+            approved="true"
+          fi
+          if [ "$approved" != "true" ]; then
+            echo "Reliability API tests skipped. Enable ENABLE_SCHEDULED_BENCHMARKS for scheduled runs or explicitly approve this manual run."
+            exit 0
+          fi
+          if [ -z "$BENCHMARK_CREDENTIALS" ]; then
+            echo "Benchmark was approved, but BENCHMARK_CREDENTIALS is missing. Skipping API tests; discovery and validation will still be saved. No provider API calls were sent."
+            exit 0
+          fi
+          python scripts/benchmark_reliability.py
+
+      - name: Save discovery and reliability history
+        run: |
+          git add monitor/state/openrouter.json monitor/state/discovery_state.json benchmarks/latest.json benchmarks/history.json
+          if [ -d benchmarks/history ]; then git add benchmarks/history/; fi
+          if git diff --cached --quiet; then
+            echo "No discovery or benchmark changes to save."
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add monitor/state/openrouter.json monitor/state/discovery_state.json
-            git commit -m "Update multi-source LLM discovery history"
+            git commit -m "Update directory discovery and reliability history"
             git push
           fi

@@ -15,6 +15,7 @@ on:
       - "index.html"
       - "styles.css"
       - ".github/workflows/provider-data-validation.yml"
+      - ".github/workflows/daily-llm-discovery.yml"
       - ".github/workflows/reliability-benchmark.yml"
       - ".github/workflows/deploy-probe-ingest.yml"
       - ".github/workflows/aggregate-probe-reports.yml"

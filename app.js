@@ -53,48 +53,13 @@ async function loadReliabilityBenchmarks(){
   let history={runs:[]};
   try{const hr=await fetch("benchmarks/history.json",{cache:"no-store"});if(hr.ok)history=await hr.json()}catch(_){}
   const runs=Array.isArray(history.runs)?history.runs:[];
-  const probeEl=$("probeAggregate");
-  if(probeEl){
-   try{
-    const pr=await fetch("benchmarks/probes/aggregate.json",{cache:"no-store"});
-    if(pr.ok){
-     const aggregate=await pr.json();
-     const models=Array.isArray(aggregate.models)?aggregate.models:[];
-     const multi=models.filter(model=>model.multiRegionSamplesPresent);
-     probeEl.innerHTML=multi.length?multi.map(model=>{
-      const regions=(model.regions||[]).map(region=>region.region+" (score "+region.scoreMedian+"/100; availability "+(region.availabilityMeanPct==null?"—":region.availabilityMeanPct+"%")+"; median latency "+(region.medianLatencyMedianMs==null?"—":region.medianLatencyMedianMs+" ms")+"; probes "+region.probeCount+")").join(" · ");
-      return '<div class="benchmark-history-row"><strong>'+escapeHtml(model.providerId+" / "+model.modelId)+'</strong><span>'+escapeHtml(String(model.regionCount))+' declared regions · '+escapeHtml(String(model.probeCount))+' independent probes · suite v'+escapeHtml(String(model.suiteVersion))+'<br>'+escapeHtml(regions)+'<br>Geography: unverified operator-declared labels</span></div>';
-     }).join(""):'<div class="empty">No model has independent probe samples across multiple declared regions yet.</div>';
-    }else{
-     probeEl.innerHTML='<div class="empty">No independent probe aggregate published yet. Deploy the separate ingestion Worker, run probes from independent hosts, then run the aggregation workflow.</div>';
-    }
-   }catch(_){
-    probeEl.innerHTML='<div class="empty">Independent probe aggregate is not available yet.</div>';
-   }
-  }
-
-  const healthEl=$("probeHealth");
-  if(healthEl){
-   try{
-    const healthResponse=await fetch("benchmarks/probes/health.json",{cache:"no-store"});
-    if(healthResponse.ok){
-     const health=await healthResponse.json();
-     const probes=Array.isArray(health.probes)?health.probes:[];
-     healthEl.innerHTML='<div class="benchmark-history-row"><strong>'+escapeHtml(String(health.healthyProbeCount||0))+' healthy · '+escapeHtml(String(health.staleProbeCount||0))+' stale</strong><span>'+escapeHtml(String(health.observedProbeCount||0))+' previously observed probes · stale threshold '+escapeHtml(String(health.staleAfterHours))+' hours</span></div>'+probes.map(probe=>'<div class="benchmark-history-row"><strong>'+escapeHtml(probe.probeId)+' · '+escapeHtml(probe.status)+'</strong><span>'+escapeHtml(probe.region)+' · last seen '+escapeHtml(probe.lastSeenAt)+' · '+escapeHtml(String(probe.ageHours))+' hours ago</span></div>').join("");
-    }else{
-     healthEl.innerHTML='<div class="empty">Probe health is not available until the first report aggregation.</div>';
-    }
-   }catch(_){
-    healthEl.innerHTML='<div class="empty">Probe health report is not available yet.</div>';
-   }
-  }
   if(data.generatedAt)updated.textContent="Measured "+new Date(data.generatedAt).toLocaleString();
   if(historyEl){
-   historyEl.innerHTML=runs.length?runs.slice(-6).reverse().map(run=>'<div class="benchmark-history-row"><strong>'+escapeHtml(new Date(run.generatedAt).toLocaleString())+'</strong><span>'+escapeHtml(String(run.results?.length||0))+' models · '+escapeHtml(run.runId||"run")+'</span></div>').join(""):'<div class="empty">No historical runs yet. Approved benchmark reports will appear here.</div>';
+   historyEl.innerHTML=runs.length?runs.slice(-6).reverse().map(run=>'<div class="benchmark-history-row"><strong>'+escapeHtml(new Date(run.generatedAt).toLocaleString())+'</strong><span>'+escapeHtml(String(run.results?.length||0))+' models · '+escapeHtml(run.runId||"run")+'</span></div>').join(""):'<div class="empty">No historical runs yet. Completed benchmark reports will appear here.</div>';
   }
   if(!rows.length){
    summary.innerHTML='<div><strong>Not measured</strong><span>No authenticated benchmark has been run yet.</span></div>';
-   results.innerHTML='<div class="empty">No measured results yet. Models without measurements remain unranked. Configure the GitHub secret and manually approve a bounded run from a review branch.</div>';
+   results.innerHTML='<div class="empty">No measured results yet. Models without measurements remain unranked. Scheduled measurements require the repository owner to enable bounded testing and configure provider credentials.</div>';
    return;
   }
   summary.innerHTML='<div><strong>'+escapeHtml(String(data.summary?.testedModels??rows.length))+'</strong><span>models tested</span></div><div><strong>'+escapeHtml(String(data.summary?.callsMade??"—"))+'</strong><span>API calls in this run</span></div><div><strong>'+escapeHtml(String(data.summary?.successfulModels??0))+'</strong><span>models with at least one successful call</span></div><div><strong>'+escapeHtml(String(data.method?.repeatsPerTask??"—"))+'</strong><span>repeats per task</span></div>';
