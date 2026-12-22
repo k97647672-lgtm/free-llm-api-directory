@@ -42,6 +42,11 @@ class DiscoveryMonitorTests(unittest.TestCase):
         item = {"b": 2, "a": 1}
         self.assertEqual(monitor.fingerprint(item), monitor.fingerprint({"a": 1, "b": 2}))
 
+    def test_seed_feeds_are_baselined_and_not_provider_allowlisted(self):
+        registry = monitor.load_json(monitor.REGISTRY_FILE, {"sources": []})
+        self.assertNotIn("openrouter-model-catalog", [s["id"] for s in registry["sources"]])
+        self.assertTrue(all(s.get("baselineOnly") for s in registry["sources"]))
+
     def test_openrouter_zero_price_requires_both_token_prices(self):
         self.assertTrue(
             float({"prompt": "0", "completion": "0"}.get("prompt")) == 0
