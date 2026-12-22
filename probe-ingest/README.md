@@ -16,7 +16,7 @@ This is a separate Worker from the public directory. It does not modify the exis
 
 1. Create a Cloudflare API token with permission to edit Workers Scripts for this account.
 2. Create a GitHub fine-grained token restricted to this repository with Contents read/write permission.
-3. Add these repository Actions secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, PROBE_REPORT_HMAC_SECRET (use a long random secret), and PROBE_INGEST_GITHUB_TOKEN.
+3. Add these repository Actions secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, PROBE_REPORT_HMAC_KEYS (JSON object mapping every probe ID to its own random secret of at least 32 characters), and PROBE_INGEST_GITHUB_TOKEN.
 4. Run the manual workflow named Deploy independent probe ingestion Worker from this review branch. It deploys this separate Worker and installs both runtime secrets.
 5. Check the deployed Worker's /health URL. Copy its HTTPS URL; the ingestion endpoint is /v1/reports.
 
@@ -24,7 +24,7 @@ The Worker initializes the isolated probe-reports branch from main on the first 
 
 ## Running an independent probe
 
-On each independently operated Linux host or region, install Python 3.10+ and this repository. Supply the provider credential JSON through BENCHMARK_CREDENTIALS in the host's secret manager/environment, not a file committed to Git. Set BENCHMARK_ENABLED=true, BENCHMARK_PROBE_ID and BENCHMARK_PROBE_REGION, PROBE_INGEST_URL (the Worker's /v1/reports URL), and PROBE_REPORT_HMAC_SECRET. Run:
+On each independently operated Linux host or region, install Python 3.10+ and this repository. Supply the provider credential JSON through BENCHMARK_CREDENTIALS in the host's secret manager/environment, not a file committed to Git. Set BENCHMARK_ENABLED=true, BENCHMARK_PROBE_ID and BENCHMARK_PROBE_REGION, PROBE_INGEST_URL (the Worker's /v1/reports URL), and the host-specific secret assigned to that probe ID in PROBE_REPORT_HMAC_KEYS. Run:
 
     python scripts/run_probe.py
 
@@ -65,3 +65,7 @@ Example timer unit:
     WantedBy=timers.target
 
 Start with a conservative call budget and longer interval. Every run can consume provider quota. A probe is marked stale after 36 hours by the default health workflow; adjust that threshold to match your actual schedule. The health monitor can only report agents that have successfully submitted at least one report.
+
+Each probe host must have a unique HMAC key. The Worker selects the key from PROBE_REPORT_HMAC_KEYS using the signed report's probe ID. Give each host only its own key; do not share one key across every host. When adding or retiring a probe, update the GitHub Actions secret map. This is a small operator-managed authentication registry, not a provider/model allowlist.
+
+Probe health is calculated from previously observed reports. The aggregation workflow marks a previously seen agent stale after 36 hours by default. It cannot identify a probe that has never successfully submitted a report. Region labels remain unverified.
