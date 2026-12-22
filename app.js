@@ -72,6 +72,22 @@ async function loadReliabilityBenchmarks(){
     probeEl.innerHTML='<div class="empty">Independent probe aggregate is not available yet.</div>';
    }
   }
+
+  const healthEl=$("probeHealth");
+  if(healthEl){
+   try{
+    const healthResponse=await fetch("benchmarks/probes/health.json",{cache:"no-store"});
+    if(healthResponse.ok){
+     const health=await healthResponse.json();
+     const probes=Array.isArray(health.probes)?health.probes:[];
+     healthEl.innerHTML='<div class="benchmark-history-row"><strong>'+escapeHtml(String(health.healthyProbeCount||0))+' healthy · '+escapeHtml(String(health.staleProbeCount||0))+' stale</strong><span>'+escapeHtml(String(health.observedProbeCount||0))+' previously observed probes · stale threshold '+escapeHtml(String(health.staleAfterHours))+' hours</span></div>'+probes.map(probe=>'<div class="benchmark-history-row"><strong>'+escapeHtml(probe.probeId)+' · '+escapeHtml(probe.status)+'</strong><span>'+escapeHtml(probe.region)+' · last seen '+escapeHtml(probe.lastSeenAt)+' · '+escapeHtml(String(probe.ageHours))+' hours ago</span></div>').join("");
+    }else{
+     healthEl.innerHTML='<div class="empty">Probe health is not available until the first report aggregation.</div>';
+    }
+   }catch(_){
+    healthEl.innerHTML='<div class="empty">Probe health report is not available yet.</div>';
+   }
+  }
   if(data.generatedAt)updated.textContent="Measured "+new Date(data.generatedAt).toLocaleString();
   if(historyEl){
    historyEl.innerHTML=runs.length?runs.slice(-6).reverse().map(run=>'<div class="benchmark-history-row"><strong>'+escapeHtml(new Date(run.generatedAt).toLocaleString())+'</strong><span>'+escapeHtml(String(run.results?.length||0))+' models · '+escapeHtml(run.runId||"run")+'</span></div>').join(""):'<div class="empty">No historical runs yet. Approved benchmark reports will appear here.</div>';
