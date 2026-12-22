@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import statistics
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -22,7 +23,7 @@ DEFAULT_OUTPUT = ROOT / "benchmarks" / "probes" / "aggregate.json"
 def validate_report(report: dict[str, Any]) -> None:
     method = report.get("method") or {}
     probe = method.get("probe") or {}
-    if not report.get("runId") or not isinstance(method.get("suiteVersion"), int):
+    if report.get("schemaVersion") != 2 or not report.get("runId") or not isinstance(method.get("suiteVersion"), int):
         raise ValueError("Probe report needs runId and integer method.suiteVersion")
     if not probe.get("id") or not probe.get("region"):
         raise ValueError("Probe report needs an operator-declared probe ID and region")
@@ -33,7 +34,7 @@ def validate_report(report: dict[str, Any]) -> None:
     for result in report["results"]:
         if not result.get("providerId") or not result.get("modelId"):
             raise ValueError("Every model result needs providerId and modelId")
-        if not isinstance(result.get("score"), (int, float)):
+        if not isinstance(result.get("score"), (int, float)) or not math.isfinite(result["score"]) or not 0 <= result["score"] <= 100:
             raise ValueError("Every model result needs a numeric score")
 
 
