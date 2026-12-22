@@ -57,5 +57,6 @@ jobs:
         run: |
           node --check app.js
           node --check probe-ingest/worker.js
+          node --test probe-ingest/test_worker.mjs
       - name: Compile Python scripts and tests
         run: python -m compileall -q scripts tests
