@@ -171,8 +171,11 @@ def main():
                 current = fingerprint(item)
                 previous = state.setdefault("records", {}).get(key)
                 if previous != current:
-                    item["change_type"] = "new" if previous is None else "changed"
-                    findings.append(item)
+                    if previous is not None or not source.get("baselineOnly", False):
+                        item["change_type"] = "new" if previous is None else "changed"
+                        findings.append(item)
+                    else:
+                        print("BASELINE " + source["id"] + ": recorded existing item without alert")
                 state["records"][key] = current
             print("OK " + source["id"] + ": " + str(len(records)) + " records")
         except Exception as exc:
