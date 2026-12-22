@@ -37,22 +37,25 @@ jobs:
         with:
           python-version: "3.12"
       - name: Aggregate sanitized reports
-        run: |
-          python scripts/aggregate_benchmark_probes.py --input-dir probe-report-source/inbox --output benchmarks/probes/aggregate.json
-      - name: Upload aggregate artifact
+        run: python scripts/aggregate_benchmark_probes.py --input-dir probe-report-source/inbox --output benchmarks/probes/aggregate.json
+      - name: Check probe health from observed report history
+        run: python scripts/check_probe_health.py --input-dir probe-report-source/inbox --output benchmarks/probes/health.json --stale-after-hours 36
+      - name: Upload aggregate and health artifacts
         uses: actions/upload-artifact@v4
         with:
           name: independent-probe-aggregate-${{ github.run_number }}
-          path: benchmarks/probes/aggregate.json
+          path: |
+            benchmarks/probes/aggregate.json
+            benchmarks/probes/health.json
           retention-days: 30
-      - name: Commit aggregate only to selected review branch
+      - name: Commit aggregate and health only to selected review branch
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add benchmarks/probes/aggregate.json benchmarks/probes/health.json
           if git diff --cached --quiet; then
-            echo "Aggregate unchanged."
+            echo "Aggregate and health are unchanged."
           else
-            git commit -m "Update independent probe reliability aggregate"
+            git commit -m "Update independent probe reliability aggregate and health"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
