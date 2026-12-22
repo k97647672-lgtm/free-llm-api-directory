@@ -1,0 +1,63 @@
+{
+  "suiteVersion": 2,
+  "description": "Versioned deterministic first-stage canary suite. Add tasks here using supported evaluator kinds; no provider/model inventory is embedded.",
+  "latencyReferenceMs": 10000,
+  "scoreWeights": {
+    "availability": 35,
+    "latency": 20,
+    "stability": 15,
+    "protocolIntegrity": 10,
+    "taskQuality": 20
+  },
+  "tasks": [
+    {
+      "id": "exact_marker",
+      "category": "instruction_following",
+      "prompt": "Reply with exactly this text and nothing else: BENCHMARK_OK",
+      "kind": "exact",
+      "expected": "BENCHMARK_OK"
+    },
+    {
+      "id": "arithmetic_multiply",
+      "category": "basic_math",
+      "prompt": "What is 19 multiplied by 23? Reply with only the number.",
+      "kind": "number",
+      "expected": 437
+    },
+    {
+      "id": "json_object",
+      "category": "structured_output",
+      "prompt": "Return only a JSON object with exactly these values: {\"status\":\"ok\",\"count\":3}.",
+      "kind": "json",
+      "expected": {
+        "status": "ok",
+        "count": 3
+      }
+    },
+    {
+      "id": "arithmetic_percentage",
+      "category": "basic_math",
+      "prompt": "What is 15 percent of 240? Reply with only the number.",
+      "kind": "number",
+      "expected": 36
+    },
+    {
+      "id": "exact_transform",
+      "category": "instruction_following",
+      "prompt": "Convert the word \"maple\" to uppercase. Reply with only the result.",
+      "kind": "exact",
+      "expected": "MAPLE"
+    },
+    {
+      "id": "json_array",
+      "category": "structured_output",
+      "prompt": "Return only this JSON array: [\"north\",\"south\",\"east\"].",
+      "kind": "json",
+      "expected": [
+        "north",
+        "south",
+        "east"
+      ]
+    }
+  ]
+}
