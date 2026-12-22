@@ -1,6 +1,6 @@
 {
   "lastRefreshed": "2026-12-22",
-  "refreshNote": "Access classifications distinguish free model variants, recurring free tiers, developer evaluation access, legacy eligibility and temporary trials. Always verify current provider terms and quotas.",
+  "refreshNote": "Access classifications distinguish free model variants, recurring free tiers, developer evaluation access, legacy eligibility and temporary trials. Always verify current provider terms and quotas. Cloudflare Workers AI's free access is a shared 10,000-Neuron daily allocation; model-specific paid-only restrictions are called out.",
   "providers": [
     {
       "id": "google-ai-studio",
@@ -206,6 +206,60 @@
       "sources": [
         "https://docs.api.nvidia.com/nim/docs/product",
         "https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf"
+      ]
+    },
+    {
+      "id": "cloudflare-workers-ai",
+      "name": "Cloudflare Workers AI",
+      "status": "free_tier",
+      "freeLabel": "Recurring free allocation · 10,000 Neurons/day",
+      "signup": "Cloudflare account + Account ID + API token",
+      "card": "No card for the Workers Free allocation; paid-only models and usage above the allocation require Workers Paid",
+      "phone": "Not stated as a universal requirement",
+      "baseUrl": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
+      "keyUrl": "https://dash.cloudflare.com/profile/api-tokens",
+      "docsUrl": "https://developers.cloudflare.com/workers-ai/",
+      "accountIdRequired": true,
+      "models": [
+        {
+          "id": "@cf/zai-org/glm-4.7-flash",
+          "name": "GLM-4.7-Flash",
+          "context": "131,072 tokens",
+          "limits": "Shares the account's 10,000-Neuron daily free allocation; resets at 00:00 UTC. Model usage is metered in Neurons; actual request count depends on input/output size.",
+          "modalities": [
+            "text"
+          ],
+          "baseUrl": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
+          "model": "@cf/zai-org/glm-4.7-flash",
+          "apiStyle": "openai",
+          "free": true,
+          "accessType": "free_tier",
+          "accessLabel": "Free allocation · usage-limited"
+        },
+        {
+          "id": "@cf/google/gemma-4-26b-a4b-it",
+          "name": "Gemma 4 26B A4B IT",
+          "context": "256,000 tokens",
+          "limits": "Shares the account's 10,000-Neuron daily free allocation; resets at 00:00 UTC. Model usage is metered in Neurons; actual request count depends on input/output size.",
+          "modalities": [
+            "text",
+            "image input"
+          ],
+          "baseUrl": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
+          "model": "@cf/google/gemma-4-26b-a4b-it",
+          "apiStyle": "openai",
+          "free": true,
+          "accessType": "free_tier",
+          "accessLabel": "Free allocation · usage-limited"
+        }
+      ],
+      "notes": "Workers AI includes 10,000 Neurons per day at no charge, resetting at 00:00 UTC. This is a shared compute allowance, not a fixed request quota or unlimited free inference. Some models require a paid Workers plan or prepaid AI Gateway credits. The OpenAI-compatible base URL requires your Cloudflare Account ID; replace {account_id} before using a generated configuration. Only models confirmed eligible for the Workers Free plan are listed here.",
+      "sources": [
+        "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+        "https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/",
+        "https://developers.cloudflare.com/workers-ai/models/glm-4.7-flash/",
+        "https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/",
+        "https://developers.cloudflare.com/changelog/post/2026-07-28-models-require-workers-paid/"
       ]
     }
   ]
