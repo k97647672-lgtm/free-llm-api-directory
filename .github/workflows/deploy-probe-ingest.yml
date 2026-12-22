@@ -37,7 +37,7 @@ jobs:
         run: npm install --global wrangler@4
       - name: Install per-probe HMAC key registry
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PROBE_DEPLOY_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PROBE_REPORT_HMAC_KEYS: ${{ secrets.PROBE_REPORT_HMAC_KEYS }}
         run: |
@@ -52,7 +52,7 @@ jobs:
           printf '%s' "$PROBE_REPORT_HMAC_KEYS" | wrangler secret put PROBE_REPORT_HMAC_KEYS --config probe-ingest/wrangler.jsonc
       - name: Install restricted GitHub storage token
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PROBE_DEPLOY_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PROBE_INGEST_GITHUB_TOKEN: ${{ secrets.PROBE_INGEST_GITHUB_TOKEN }}
         run: |
@@ -60,6 +60,6 @@ jobs:
           printf '%s' "$PROBE_INGEST_GITHUB_TOKEN" | wrangler secret put GITHUB_TOKEN --config probe-ingest/wrangler.jsonc
       - name: Deploy isolated ingestion Worker
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PROBE_DEPLOY_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: wrangler deploy --config probe-ingest/wrangler.jsonc
