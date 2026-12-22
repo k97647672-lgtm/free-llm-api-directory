@@ -28,6 +28,9 @@ jobs:
       - name: Validate source registry
         run: python -m json.tool monitor/sources/registry.json > /dev/null
 
+      - name: Run discovery unit tests
+        run: python -m unittest discover -s tests -v
+
       - name: Run multi-source discovery monitor
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
