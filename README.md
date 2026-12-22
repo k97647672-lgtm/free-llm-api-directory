@@ -30,3 +30,28 @@ Generated snippets are starting templates. Tool configuration formats change, an
 
 ## Data quality
 This is a starter dataset, not a live quota monitor. Some context lengths and signup requirements are marked as variable or uncertain. Verify provider docs and account console before use. Trial credits are not classified as permanently free.
+
+## Multi-source discovery monitor
+
+The daily GitHub Actions workflow runs a data-driven discovery monitor. Its source registry is
+`monitor/sources/registry.json`; add or disable sources there rather than adding provider-specific
+branches to the Python engine.
+
+Supported source formats currently include:
+- JSON catalogues and registries, with configurable record paths and field mappings
+- RSS, Atom and XML feeds
+- HTML page fingerprints
+- Public GitHub repository search results
+
+The initial source set includes OpenRouter's model catalogue, the Hugging Face public model
+registry, a GitHub search discovery feed, and Hugging Face announcements. These are seed sources,
+not an allowlist. New source definitions can be added without changing the monitor code.
+
+Discovery categories and access claims are deliberately separate. A model registry entry is not
+proof of hosted inference; open weights are not proof of a free hosted API; zero-priced token
+fields are not proof that all usage is free. Every new finding is reported for human review and
+is never automatically published to `providers.json`.
+
+The monitor stores source fingerprints in `monitor/state/discovery_state.json` and retains
+OpenRouter model snapshots in `monitor/state/openrouter.json`. GitHub Actions runs unit tests
+before the daily scan and commits state only after a successful scan/report cycle.
