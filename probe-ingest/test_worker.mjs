@@ -24,7 +24,7 @@ test("health endpoint is public and does not expose configuration", async () => 
 
 test("rejects expired or malformed signature metadata", async () => {
   const response = await worker.fetch(signedRequest("{}", "1000000000"), {
-    PROBE_REPORT_HMAC_SECRET: secret, GITHUB_TOKEN: "unused", GITHUB_REPOSITORY: "owner/repo"
+    PROBE_REPORT_HMAC_KEYS: JSON.stringify({ "probe-east": secret }), GITHUB_TOKEN: "unused", GITHUB_REPOSITORY: "owner/repo"
   });
   assert.equal(response.status, 401);
 });
@@ -46,7 +46,7 @@ test("accepts dynamic catalogue IDs and strips unapproved sensitive fields", asy
   };
   try {
     const response = await worker.fetch(signedRequest(JSON.stringify(report)), {
-      PROBE_REPORT_HMAC_SECRET: secret, GITHUB_TOKEN: "test-token", GITHUB_REPOSITORY: "owner/repo", REPORT_BRANCH: "probe-reports"
+      PROBE_REPORT_HMAC_KEYS: JSON.stringify({ "probe-east": secret }), GITHUB_TOKEN: "test-token", GITHUB_REPOSITORY: "owner/repo", REPORT_BRANCH: "probe-reports"
     });
     assert.equal(response.status, 201);
     assert.ok(stored);
