@@ -19,7 +19,7 @@ function recommendationScore(m,profile,access){
  if(/required/i.test(p.card)){score-=4;reasons.push("payment method may be required")}
  const date=Date.parse(state.data.lastRefreshed+"T00:00:00Z"),age=Number.isFinite(date)?Math.max(0,(Date.now()-date)/86400000):999;
  if(age<=30){score+=10;reasons.push("catalogue reviewed recently")}else if(age<=90){score+=5;reasons.push("catalogue review within 90 days")}else{score-=8;reasons.push("catalogue review may be stale")}
- if(/\\d/.test(String(m.limits||""))&&!/varies|unknown|not published/i.test(m.limits)){score+=5;reasons.push("published limit information")}
+ if(/\d/.test(String(m.limits||""))&&!/varies|unknown|not published/i.test(m.limits)){score+=5;reasons.push("published limit information")}
  const name=(m.name+" "+m.model+" "+m.id).toLowerCase(),mods=(m.modalities||[]).join(" ").toLowerCase();
  if(profile==="coding"&&/code|coder|coding|dev|program/i.test(name)){score+=18;reasons.push("coding-oriented model name")}
  if(profile==="reasoning"&&/reason|think|r1|o[0-9]|deepseek|glm/i.test(name)){score+=15;reasons.push("reasoning-oriented model name")}
@@ -47,7 +47,8 @@ async function loadReliabilityBenchmarks(){
  try{
   const response=await fetch("benchmarks/latest.json",{cache:"no-store"});
   if(!response.ok)throw new Error("Benchmark snapshot unavailable");
-  const data=await response.json(),rows=Array.isArray(data.results)?data.results:[];\n  state.benchmarks=rows;\n  if(state.data)renderRecommendations();
+  const data=await response.json(),rows=Array.isArray(data.results)?data.results:[];\n  state.benchmarks=rows;
+  if(state.data)renderRecommendations();
   let history={runs:[]};
   try{const hr=await fetch("benchmarks/history.json",{cache:"no-store"});if(hr.ok)history=await hr.json()}catch(_){}
   const runs=Array.isArray(history.runs)?history.runs:[];
