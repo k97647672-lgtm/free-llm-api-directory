@@ -10,6 +10,30 @@ function t(k){return (translations[state.lang]&&translations[state.lang][k])||tr
 function applyLang(){document.documentElement.lang=state.lang;document.querySelectorAll("[data-i18n]").forEach(el=>{let k=el.dataset.i18n;if(translations[state.lang]?.[k])el.innerHTML=translations[state.lang][k]});document.querySelectorAll("[data-i18n-placeholder]").forEach(el=>el.placeholder=t(el.dataset.i18nPlaceholder))}
 function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function allModels(){return state.data.providers.flatMap(p=>p.models.map(m=>({...m,provider:p})))}
+function contextTokens(value){const x=String(value||"").replace(/,/g,"").match(/([0-9]+(?:\\.[0-9]+)?)\\s*(k|m)?\\s*tokens?/i);if(!x)return 0;const n=Number(x[1]);return x[2]?.toLowerCase()==="m"?n*1e6:x[2]?.toLowerCase()==="k"?n*1e3:n}
+function recommendationScore(m,profile,access){
+ let score=45,reasons=[],p=m.provider,recurring=["free_model","free_tier"].includes(m.accessType);
+ if(recurring){score+=18;reasons.push("recurring free access")}else if(m.accessType==="trial"||p.status==="trial"){score-=8;reasons.push("temporary trial access")}else if(m.accessType==="legacy_restricted"){score-=24;reasons.push("legacy or restricted listing")}
+ if(access==="recurring"&&!recurring)score-=100;
+ if(access==="no_card"&&/required/i.test(p.card))score-=18;
+ if(/required/i.test(p.card)){score-=4;reasons.push("payment method may be required")}
+ const date=Date.parse(state.data.lastRefreshed+"T00:00:00Z"),age=Number.isFinite(date)?Math.max(0,(Date.now()-date)/86400000):999;
+ if(age<=30){score+=10;reasons.push("catalogue reviewed recently")}else if(age<=90){score+=5;reasons.push("catalogue review within 90 days")}else{score-=8;reasons.push("catalogue review may be stale")}
+ if(/\\d/.test(String(m.limits||""))&&!/varies|unknown|not published/i.test(m.limits)){score+=5;reasons.push("published limit information")}
+ const name=(m.name+" "+m.model+" "+m.id).toLowerCase(),mods=(m.modalities||[]).join(" ").toLowerCase();
+ if(profile==="coding"&&/code|coder|coding|dev|program/i.test(name)){score+=18;reasons.push("coding-oriented model name")}
+ if(profile==="reasoning"&&/reason|think|r1|o[0-9]|deepseek|glm/i.test(name)){score+=15;reasons.push("reasoning-oriented model name")}
+ if(profile==="long_context"&&contextTokens(m.context)>=128000){score+=22;reasons.push("published context of at least 128K")}
+ if(profile==="multimodal"&&/image|audio|video/i.test(mods)){score+=20;reasons.push("listed multimodal capability")}
+ if(profile==="general"&&/flash|instruct|chat|general/i.test(name)){score+=5;reasons.push("general-assistant naming signal")}
+ return {score:Math.max(0,Math.min(100,score)),reasons}
+}
+function renderRecommendations(){
+ if(!state.data)return;const profile=$("recommendationProfile").value,access=$("recommendationAccess").value;
+ const ranked=allModels().map(m=>({model:m,...recommendationScore(m,profile,access)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||a.model.provider.name.localeCompare(b.model.provider.name)).slice(0,5);
+ $("recommendationResults").innerHTML=ranked.length?ranked.map((x,i)=>`<article class="recommendation-card"><div class="recommendation-rank">#${i+1} · FIT ${x.score}/100</div><h3>${escapeHtml(x.model.name)}</h3><p class="recommendation-provider">${escapeHtml(x.model.provider.name)} · ${escapeHtml(x.model.accessLabel||x.model.accessType||"Access unclassified")}</p><p class="recommendation-model"><code>${escapeHtml(x.model.model)}</code></p><p class="recommendation-reasons">${escapeHtml(x.reasons.slice(0,3).join(" · ")||"Limited catalogue evidence; verify before choosing.")}</p><a href="${escapeHtml(x.model.provider.docsUrl)}" target="_blank" rel="noreferrer">Official documentation ↗</a></article>`).join(""):`<div class="empty">No models match this access preference. Try a broader setting.</div>`;
+}
+
 function render(){
  const q=$("search").value.toLowerCase(),card=$("cardFilter").value,mod=$("modalityFilter").value,strict=$("strictFree").checked;
  const providers=state.data.providers.filter(p=>{
@@ -23,6 +47,7 @@ function render(){
  $("alwaysFreeCount").textContent=models.filter(m=>["free_model","free_tier"].includes(m.accessType)).length;$("noCardCount").textContent=state.data.providers.filter(p=>/\bno\b.*\b(card|payment method|billing account)\b/i.test(p.card)).length;
  $("updatedAt").textContent=state.data.lastRefreshed;$("refreshDate").textContent=state.data.lastRefreshed;$("footerRefresh").textContent="Data refreshed "+state.data.lastRefreshed;
  $("compareTable").querySelector("tbody").innerHTML=models.map(m=>`<tr><td>${escapeHtml(m.provider.name)}<br><small>${escapeHtml(m.model)}</small></td><td>${escapeHtml(m.accessLabel||(m.free?"$0/token":"Trial / temporary"))}</td><td>${escapeHtml(m.provider.card)}</td><td>${escapeHtml(m.provider.phone)}</td><td>${escapeHtml(m.context)}</td><td>${escapeHtml(m.limits)}</td><td>${escapeHtml(m.modalities.join(", "))}</td></tr>`).join("");
+ renderRecommendations();
  populateSelects();
 }
 function populateSelects(){
@@ -75,6 +100,7 @@ $("runPrompt").addEventListener("click",async()=>{
 document.querySelectorAll("[data-copy]").forEach(b=>b.addEventListener("click",()=>copyText($("curlCode").textContent,b)));
 $("copyConfig").addEventListener("click",()=>copyText($("configOutput").textContent,$("copyConfig")));
 function copyText(txt,btn){navigator.clipboard?.writeText(txt).then(()=>{let old=btn.textContent;btn.textContent="Copied ✓";setTimeout(()=>btn.textContent=old,1400)}).catch(()=>{btn.textContent="Select and copy"})}
+$("recommendationProfile").addEventListener("change",renderRecommendations);$("recommendationAccess").addEventListener("change",renderRecommendations);
 $("search").addEventListener("input",render);$("cardFilter").addEventListener("change",render);$("modalityFilter").addEventListener("change",render);$("strictFree").addEventListener("change",render);
 $("statusFilters").addEventListener("click",e=>{let b=e.target.closest("button[data-status]");if(!b)return;state.status=b.dataset.status;document.querySelectorAll("#statusFilters button").forEach(x=>x.classList.toggle("active",x===b));render()});
 $("language").addEventListener("change",e=>{state.lang=e.target.value;applyLang()});$("menu").addEventListener("click",()=>$("nav").classList.toggle("open"));
