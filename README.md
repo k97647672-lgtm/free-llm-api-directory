@@ -212,3 +212,8 @@ The independent probe system is a separate service and does not replace the publ
 - `.github/workflows/aggregate-probe-reports.yml` imports sanitized reports and commits the aggregate only to the selected review branch. It refuses to write from `main`.
 
 Deployment and host setup instructions are in `probe-ingest/README.md`. The required Cloudflare and GitHub secrets must be configured by the repository owner; no service is deployed automatically by these code changes. Independent probe hosts must be provisioned and operated separately to produce genuine multi-region observations. A region label alone is not evidence of geographic location.
+
+
+### Current operational status
+
+The signed ingestion Worker, probe agent and aggregation workflow are implemented in this review branch but are not deployed or running. No regional probe hosts have been provisioned, no provider API credentials have been configured for probe hosts, and no live probe requests have been made. The public site therefore continues to show only actual available benchmark snapshots; it does not fabricate regional coverage.
