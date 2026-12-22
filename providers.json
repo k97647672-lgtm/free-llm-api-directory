@@ -1,6 +1,6 @@
 {
   "lastRefreshed": "2026-12-22",
-  "refreshNote": "Access classifications distinguish free model variants, recurring free tiers, developer evaluation access, legacy eligibility and temporary trials. Always verify current provider terms and quotas. Cloudflare Workers AI's free access is a shared 10,000-Neuron daily allocation; model-specific paid-only restrictions are called out. Google AI Studio's recurring free tier now includes selected current Gemini models; older Gemini 2.5 access remains separately marked as legacy-restricted. Cohere trial API access added separately from recurring free tiers; trial keys are limited to evaluation use.",
+  "refreshNote": "Access classifications distinguish free model variants, recurring free tiers, developer evaluation access, legacy eligibility and temporary trials. Always verify current provider terms and quotas. Cloudflare Workers AI's free access is a shared 10,000-Neuron daily allocation; model-specific paid-only restrictions are called out. Google AI Studio's recurring free tier now includes selected current Gemini models; older Gemini 2.5 access remains separately marked as legacy-restricted. Cohere trial API access added separately from recurring free tiers; trial keys are limited to evaluation use. Kilo AI Gateway added as a free-model router; its documented free model variants support anonymous access, with shared account/IP rate limits and no published fixed quota.",
   "providers": [
     {
       "id": "google-ai-studio",
@@ -355,6 +355,58 @@
         "https://docs.cohere.com/docs/rate-limits",
         "https://docs.cohere.com/docs/compatibility-api",
         "https://docs.cohere.com/docs/command-a-plus"
+      ]
+    },
+    {
+      "id": "kilo-ai-gateway",
+      "name": "Kilo AI Gateway",
+      "status": "free_models",
+      "freeLabel": "Free model variants · anonymous access",
+      "signup": "No signup required for anonymous free-model requests; account/API key optional",
+      "card": "No card for free model variants; paid models require Kilo credits or your own provider key",
+      "phone": "Not specified for anonymous free-model access",
+      "baseUrl": "https://ai-gateway.kilo.ai/api/v1",
+      "keyUrl": "https://kilo.ai/docs/gateway/authentication",
+      "docsUrl": "https://kilo.ai/docs/gateway/api-reference",
+      "apiKeyRequired": false,
+      "models": [
+        {
+          "id": "minimax-minimax-m2.1-free",
+          "name": "MiniMax M2.1 (Kilo free route)",
+          "context": "Check current upstream model card",
+          "limits": "Shared free-model allowance; per account when signed in or per IP when anonymous. Exact quota is not published in current docs.",
+          "modalities": [
+            "text"
+          ],
+          "baseUrl": "https://ai-gateway.kilo.ai/api/v1",
+          "model": "minimax/minimax-m2.1:free",
+          "apiStyle": "openai",
+          "free": true,
+          "accessType": "free_model",
+          "accessLabel": "Free model · $0 inference cost"
+        },
+        {
+          "id": "z-ai-glm-5-free",
+          "name": "GLM-5 (Kilo free route)",
+          "context": "Check current upstream model card",
+          "limits": "Shared free-model allowance; per account when signed in or per IP when anonymous. Exact quota is not published in current docs.",
+          "modalities": [
+            "text"
+          ],
+          "baseUrl": "https://ai-gateway.kilo.ai/api/v1",
+          "model": "z-ai/glm-5:free",
+          "apiStyle": "openai",
+          "free": true,
+          "accessType": "free_model",
+          "accessLabel": "Free model · $0 inference cost"
+        }
+      ],
+      "notes": "Kilo AI Gateway exposes selected free model variants, identified by the :free suffix, through an OpenAI-compatible API. Official authentication documentation says free models can be used anonymously without an Authorization header; a Kilo API key is optional. Free requests share a rate-limit allowance: per account for signed-in callers and per IP for anonymous callers. The current public documentation does not publish a fixed request quota, so check live responses and account status. Other models on the gateway are paid and require Kilo credits or a provider key; this entry covers only the two free variants named in the current authentication documentation.",
+      "sources": [
+        "https://kilo.ai/docs/gateway/authentication",
+        "https://kilo.ai/docs/gateway/api-reference",
+        "https://kilo.ai/docs/gateway/usage-and-billing",
+        "https://kilo.ai/gateway"
       ]
     }
   ]
