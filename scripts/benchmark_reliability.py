@@ -43,7 +43,8 @@ def utc_now() -> str:
 
 
 def run_id() -> str:
-    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    workflow_run = os.environ.get("GITHUB_RUN_ID")
+    return workflow_run or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
 
 def load_credentials() -> dict[str, dict[str, str]]:
