@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "description": "Extensible seed sources for discovering model catalogues, hosted inference services, provider candidates, and announcements. Add sources as data; the engine does not contain a provider allowlist.",
+  "sources": [
+    {
+      "id": "openrouter-model-catalog",
+      "enabled": true,
+      "kind": "model_catalog",
+      "format": "json",
+      "url": "https://openrouter.ai/api/v1/models",
+      "recordsPath": "data",
+      "provider": "OpenRouter",
+      "providerId": "openrouter",
+      "providerCategory": "api_aggregator_router",
+      "sourceRole": "callable_api_catalog",
+      "fields": {
+        "id": "id",
+        "name": "name",
+        "description": "description",
+        "context": "context_length",
+        "pricing": "pricing",
+        "architecture": "architecture"
+      },
+      "evidenceUrl": "https://openrouter.ai/collections/free-models",
+      "trust": "official"
+    },
+    {
+      "id": "huggingface-model-registry",
+      "enabled": true,
+      "kind": "model_registry",
+      "format": "json",
+      "url": "https://huggingface.co/api/models?pipeline_tag=text-generation&sort=lastModified&direction=-1&limit=100",
+      "recordsPath": "$",
+      "provider": "Hugging Face Hub",
+      "providerId": "huggingface-hub",
+      "providerCategory": "model_registry_catalog",
+      "sourceRole": "model_registry_not_hosted_access_proof",
+      "fields": {
+        "id": "id",
+        "name": "id",
+        "description": "cardData.description",
+        "updatedAt": "lastModified",
+        "downloads": "downloads",
+        "likes": "likes",
+        "pipeline": "pipeline_tag"
+      },
+      "evidenceUrl": "https://huggingface.co/docs/hub/en/api",
+      "trust": "official"
+    },
+    {
+      "id": "github-inference-provider-discovery",
+      "enabled": true,
+      "kind": "provider_discovery",
+      "format": "json",
+      "url": "https://api.github.com/search/repositories?q=%22inference+API%22+LLM+provider&sort=updated&order=desc&per_page=50",
+      "recordsPath": "items",
+      "fields": {
+        "name": "full_name",
+        "description": "description",
+        "url": "html_url",
+        "updatedAt": "updated_at",
+        "stars": "stargazers_count",
+        "language": "language"
+      },
+      "evidenceUrl": "https://docs.github.com/en/rest/search/search#search-repositories",
+      "trust": "discovery_signal",
+      "searchQuery": "inference API LLM provider"
+    },
+    {
+      "id": "huggingface-announcements",
+      "enabled": true,
+      "kind": "announcement_discovery",
+      "format": "rss",
+      "url": "https://huggingface.co/blog/feed.xml",
+      "provider": "Hugging Face",
+      "providerCategory": "model_registry_catalog",
+      "evidenceUrl": "https://huggingface.co/blog",
+      "trust": "official"
+    }
+  ]
+}
