@@ -196,3 +196,19 @@ version and declared region, and requires distinct probe identities before it ma
 multi-region samples as present. This is not geographic verification: region labels remain
 operator-declared and are explicitly marked unverified. Results from different suite versions
 are kept separate. No probe snapshots or credentials are bundled by default.
+
+
+## Independent reliability probe network
+
+The independent probe system is a separate service and does not replace the public directory Worker or alter its Wrangler configuration.
+
+- `scripts/run_probe.py` runs the existing catalogue-driven benchmark on an independently operated host.
+- Probe identity and region are supplied by environment variables; region labels remain explicitly unverified.
+- The agent signs the exact report body with HMAC-SHA256 and refuses non-HTTPS ingestion URLs.
+- `probe-ingest/worker.js` verifies the signature and timestamp, rejects oversized or malformed reports, strips fields outside the published report schema, and stores reports as create-only files on a dedicated `probe-reports` branch.
+- The ingestion Worker never receives provider API keys. Provider credentials stay on the probe host and are used only for the synthetic tests.
+- The report branch is created from `main` only if absent; report commits never target `main`.
+- `.github/workflows/deploy-probe-ingest.yml` deploys this separate Worker only after manual approval and from a review branch.
+- `.github/workflows/aggregate-probe-reports.yml` imports sanitized reports and commits the aggregate only to the selected review branch. It refuses to write from `main`.
+
+Deployment and host setup instructions are in `probe-ingest/README.md`. The required Cloudflare and GitHub secrets must be configured by the repository owner; no service is deployed automatically by these code changes. Independent probe hosts must be provisioned and operated separately to produce genuine multi-region observations. A region label alone is not evidence of geographic location.
