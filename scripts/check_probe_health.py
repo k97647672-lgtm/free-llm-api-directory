@@ -21,7 +21,9 @@ def parse_time(value: str) -> datetime:
 
 
 def build_health(reports: list[dict[str, Any]], stale_after_hours: float, now: datetime | None = None) -> dict[str, Any]:
-    if stale_after_hours <= 0:\n        raise ValueError("stale_after_hours must be positive")\n    current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    if stale_after_hours <= 0:
+        raise ValueError("stale_after_hours must be positive")
+    current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     latest: dict[str, dict[str, Any]] = {}
     malformed = 0
     for report in reports:
