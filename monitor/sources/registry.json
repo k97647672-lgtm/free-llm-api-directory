@@ -3,28 +3,6 @@
   "description": "Extensible seed sources for discovering model catalogues, hosted inference services, provider candidates, and announcements. Add sources as data; the engine does not contain a provider allowlist.",
   "sources": [
     {
-      "id": "openrouter-model-catalog",
-      "enabled": true,
-      "kind": "model_catalog",
-      "format": "json",
-      "url": "https://openrouter.ai/api/v1/models",
-      "recordsPath": "data",
-      "provider": "OpenRouter",
-      "providerId": "openrouter",
-      "providerCategory": "api_aggregator_router",
-      "sourceRole": "callable_api_catalog",
-      "fields": {
-        "id": "id",
-        "name": "name",
-        "description": "description",
-        "context": "context_length",
-        "pricing": "pricing",
-        "architecture": "architecture"
-      },
-      "evidenceUrl": "https://openrouter.ai/collections/free-models",
-      "trust": "official"
-    },
-    {
       "id": "huggingface-model-registry",
       "enabled": true,
       "kind": "model_registry",
@@ -45,7 +23,8 @@
         "pipeline": "pipeline_tag"
       },
       "evidenceUrl": "https://huggingface.co/docs/hub/en/api",
-      "trust": "official"
+      "trust": "official",
+      "baselineOnly": true
     },
     {
       "id": "github-inference-provider-discovery",
@@ -64,7 +43,8 @@
       },
       "evidenceUrl": "https://docs.github.com/en/rest/search/search#search-repositories",
       "trust": "discovery_signal",
-      "searchQuery": "inference API LLM provider"
+      "searchQuery": "inference API LLM provider",
+      "baselineOnly": true
     },
     {
       "id": "huggingface-announcements",
@@ -75,7 +55,8 @@
       "provider": "Hugging Face",
       "providerCategory": "model_registry_catalog",
       "evidenceUrl": "https://huggingface.co/blog",
-      "trust": "official"
+      "trust": "official",
+      "baselineOnly": true
     }
   ]
 }
