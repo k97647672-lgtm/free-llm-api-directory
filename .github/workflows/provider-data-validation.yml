@@ -17,8 +17,13 @@ on:
     paths:
       - "providers.json"
       - "scripts/validate_providers.py"
+      - "scripts/benchmark_reliability.py"
       - "tests/test_provider_registry.py"
+      - "tests/test_benchmark_reliability.py"
+      - "app.js"
+      - "index.html"
       - ".github/workflows/provider-data-validation.yml"
+      - ".github/workflows/reliability-benchmark.yml"
   workflow_dispatch:
 
 permissions:
