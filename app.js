@@ -35,22 +35,41 @@ function renderRecommendations(){
 }
 
 async function loadReliabilityBenchmarks(){
- const summary=$("benchmarkSummary"),results=$("benchmarkResults"),updated=$("benchmarkUpdated");
+ const summary=$("benchmarkSummary"),results=$("benchmarkResults"),updated=$("benchmarkUpdated"),historyEl=$("benchmarkHistory");
  try{
   const response=await fetch("benchmarks/latest.json",{cache:"no-store"});
   if(!response.ok)throw new Error("Benchmark snapshot unavailable");
   const data=await response.json(),rows=Array.isArray(data.results)?data.results:[];
+  let history={runs:[]};
+  try{const hr=await fetch("benchmarks/history.json",{cache:"no-store"});if(hr.ok)history=await hr.json()}catch(_){}
+  const runs=Array.isArray(history.runs)?history.runs:[];
   if(data.generatedAt)updated.textContent="Measured "+new Date(data.generatedAt).toLocaleString();
+  if(historyEl){
+   historyEl.innerHTML=runs.length?runs.slice(-6).reverse().map(run=>'<div class="benchmark-history-row"><strong>'+escapeHtml(new Date(run.generatedAt).toLocaleString())+'</strong><span>'+escapeHtml(String(run.results?.length||0))+' models · '+escapeHtml(run.runId||"run")+'</span></div>').join(""):'<div class="empty">No historical runs yet. Approved benchmark reports will appear here.</div>';
+  }
   if(!rows.length){
    summary.innerHTML='<div><strong>Not measured</strong><span>No authenticated benchmark has been run yet.</span></div>';
-   results.innerHTML='<div class="empty">No measured results yet. Configure the GitHub secret and manually approve a bounded run from a review branch. Models without measurements remain unranked.</div>';
+   results.innerHTML='<div class="empty">No measured results yet. Models without measurements remain unranked. Configure the GitHub secret and manually approve a bounded run from a review branch.</div>';
    return;
   }
-  summary.innerHTML='<div><strong>'+escapeHtml(String(data.summary?.testedModels??rows.length))+'</strong><span>models tested</span></div><div><strong>'+escapeHtml(String(data.summary?.callsMade??"—"))+'</strong><span>API calls in this run</span></div><div><strong>'+escapeHtml(String(data.summary?.successfulModels??0))+'</strong><span>models with at least one success</span></div>';
-  results.innerHTML=rows.map((r,i)=>'<article class="benchmark-card"><div class="recommendation-rank">#'+(i+1)+' · MEASURED SCORE</div><h3>'+escapeHtml(r.modelName||r.modelId)+'</h3><p class="recommendation-provider">'+escapeHtml(r.providerName||r.providerId)+' · '+escapeHtml(r.confidence||"low")+' confidence · n='+escapeHtml(String(r.sampleCount||0))+'</p><div class="benchmark-score">'+escapeHtml(String(r.score))+'<small>/100</small></div><dl><div><dt>Availability</dt><dd>'+escapeHtml(String(r.availabilityPct))+'%</dd></div><div><dt>Median latency</dt><dd>'+(r.medianLatencyMs==null?'—':escapeHtml(String(r.medianLatencyMs))+' ms')+'</dd></div><div><dt>p95 latency</dt><dd>'+(r.p95LatencyMs==null?'—':escapeHtml(String(r.p95LatencyMs))+' ms')+'</dd></div><div><dt>Response integrity</dt><dd>'+escapeHtml(String(r.integrityPct))+'%</dd></div></dl><p class="recommendation-reasons">Last tested: '+escapeHtml(r.lastTestedAt||"unknown")+' · '+escapeHtml((r.errorClasses||[]).join(", ")||"No recorded errors")+'</p></article>').join("");
+  summary.innerHTML='<div><strong>'+escapeHtml(String(data.summary?.testedModels??rows.length))+'</strong><span>models tested</span></div><div><strong>'+escapeHtml(String(data.summary?.callsMade??"—"))+'</strong><span>API calls in this run</span></div><div><strong>'+escapeHtml(String(data.summary?.successfulModels??0))+'</strong><span>models with at least one successful call</span></div><div><strong>'+escapeHtml(String(data.method?.repeatsPerTask??"—"))+'</strong><span>repeats per task</span></div>';
+  results.innerHTML=rows.map((r,i)=>{
+   let previous=null;
+   for(let n=runs.length-1;n>=0;n--){
+    const run=runs[n];
+    if(run.runId===data.runId||run.suiteVersion!==(data.method?.suiteVersion))continue;
+    previous=(run.results||[]).find(x=>x.providerId===r.providerId&&x.modelId===r.modelId)||null;
+    if(previous)break;
+   }
+   const delta=previous&&Number.isFinite(Number(previous.score))?Number((r.score-previous.score).toFixed(1)):null;
+   const deltaLabel=delta===null?'No prior comparable run':(delta>0?'+':'')+delta+' points vs previous run';
+   const tasks=Object.entries(r.taskResults||{}).map(([key,value])=>key+': '+(value.passPct==null?'—':value.passPct+'%')).join(' · ');
+   const breakdown=Object.entries(r.scoreBreakdown||{}).map(([key,value])=>key+' '+value).join(' · ');
+   return '<article class="benchmark-card"><div class="recommendation-rank">#'+(i+1)+' · MEASURED SCORE</div><h3>'+escapeHtml(r.modelName||r.modelId)+'</h3><p class="recommendation-provider">'+escapeHtml(r.providerName||r.providerId)+' · '+escapeHtml(r.confidence||"low")+' confidence · n='+escapeHtml(String(r.sampleCount||0))+'</p><div class="benchmark-score">'+escapeHtml(String(r.score))+'<small>/100</small></div><p class="benchmark-delta">'+escapeHtml(deltaLabel)+'</p><dl><div><dt>Availability</dt><dd>'+escapeHtml(String(r.availabilityPct))+'%</dd></div><div><dt>Median latency</dt><dd>'+(r.medianLatencyMs==null?'—':escapeHtml(String(r.medianLatencyMs))+' ms')+'</dd></div><div><dt>p95 latency</dt><dd>'+(r.p95LatencyMs==null?'—':escapeHtml(String(r.p95LatencyMs))+' ms')+'</dd></div><div><dt>Protocol integrity</dt><dd>'+escapeHtml(String(r.protocolIntegrityPct))+'%</dd></div><div><dt>Task pass rate</dt><dd>'+escapeHtml(String(r.taskPassPct))+'%</dd></div></dl><p class="recommendation-reasons">Tasks: '+escapeHtml(tasks||"No task breakdown")+'</p><p class="recommendation-reasons">Score: '+escapeHtml(breakdown)+'</p><p class="recommendation-reasons">Last tested: '+escapeHtml(r.lastTestedAt||"unknown")+' · '+escapeHtml((r.errorClasses||[]).join(", ")||"No recorded errors")+'</p></article>';
+  }).join("");
  }catch(error){
   summary.innerHTML='<div><strong>Unavailable</strong><span>Could not load benchmark data.</span></div>';
-  results.innerHTML='<div class="empty">Benchmark results are currently unavailable. Catalogue browsing and workload-fit recommendations remain available.</div>';
+  results.innerHTML='<div class="empty">Benchmark results are currently unavailable. The provider directory and workload-fit recommendations remain available.</div>';
  }
 }
 function render(){
