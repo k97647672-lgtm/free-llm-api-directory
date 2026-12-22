@@ -51,7 +51,7 @@ test("accepts dynamic catalogue IDs and strips unapproved sensitive fields", asy
     assert.equal(response.status, 201);
     assert.ok(stored);
     const decoded = Buffer.from(stored.content, "base64").toString("utf8");
-    assert.match(decoded, /openrouter\\/free/);
+    assert.ok(decoded.includes("openrouter/free"));
     assert.doesNotMatch(decoded, /must-not-persist|api_key|rawResponse/);
   } finally {
     globalThis.fetch = originalFetch;
