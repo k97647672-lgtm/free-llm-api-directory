@@ -143,7 +143,8 @@ def summarize(item: dict[str, Any], samples: list[dict[str, Any]]) -> dict[str, 
     availability_points = 40 * availability
     latency_points = 25 * (max(0, min(1, 1 - (median or 30000) / 10000)) if median is not None else 0)
     spread = (statistics.pstdev(latencies) / median) if len(latencies) > 1 and median else (0 if len(latencies) == 1 else 1)
-    stability_points = 20 * max(0, min(1, 1 - spread))
+    # A single successful sample cannot establish repeatability; do not award stability points.
+    stability_points = 20 * max(0, min(1, 1 - spread)) if len(latencies) >= 2 else 0
     integrity_points = 15 * integrity_rate
     score = round(availability_points + latency_points + stability_points + integrity_points, 1)
     count = len(samples)
@@ -176,6 +177,7 @@ def run() -> dict[str, Any]:
         raise SystemExit("No eligible models have credentials configured. Add BENCHMARK_CREDENTIALS for at least one recurring-free provider.")
     repeats = max(1, min(int(os.environ.get("BENCHMARK_REPEATS", "1")), 10))
     max_calls = max(1, min(int(os.environ.get("BENCHMARK_MAX_CALLS", "10")), 100))
+    repeats = min(repeats, max_calls)
     timeout = max(3.0, min(float(os.environ.get("BENCHMARK_TIMEOUT_SECONDS", "20")), 60.0))
     pause = max(0.0, min(float(os.environ.get("BENCHMARK_PAUSE_SECONDS", "2")), 30.0))
     results = []
