@@ -192,9 +192,17 @@ def summarize(item: dict[str, Any], samples: list[dict[str, Any]]) -> dict[str, 
                  if protocol_successes else 0)
     median = statistics.median(latencies) if latencies else None
     p95 = percentile(latencies, .95)
-    spread = (statistics.pstdev(latencies) / median) if len(latencies) > 1 and median else 1
-    # A single successful sample cannot establish repeatability.
-    stability_rate = max(0, min(1, 1 - spread)) if len(latencies) >= 2 else 0
+    # Compare repeatability within each task, not across different prompts.
+    task_stability = []
+    for task in TASKS:
+        task_latencies = [sample["latency_ms"] for sample in successes
+                          if sample["task_id"] == task["id"]]
+        if len(task_latencies) >= 2:
+            task_median = statistics.median(task_latencies)
+            coefficient = statistics.pstdev(task_latencies) / task_median if task_median else 1
+            task_stability.append(max(0, min(1, 1 - coefficient)))
+    # A single sample per task cannot establish repeatability.
+    stability_rate = statistics.mean(task_stability) if task_stability else 0
     availability_points = SCORE_WEIGHTS["availability"] * availability
     latency_points = SCORE_WEIGHTS["latency"] * (
         max(0, min(1, 1 - (median or 30000) / 10000)) if median is not None else 0)
