@@ -124,4 +124,5 @@ $("search").addEventListener("input",render);$("cardFilter").addEventListener("c
 $("statusFilters").addEventListener("click",e=>{let b=e.target.closest("button[data-status]");if(!b)return;state.status=b.dataset.status;document.querySelectorAll("#statusFilters button").forEach(x=>x.classList.toggle("active",x===b));render()});
 $("language").addEventListener("change",e=>{state.lang=e.target.value;applyLang()});$("menu").addEventListener("click",()=>$("nav").classList.toggle("open"));
 document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("search").focus()}});
-loadReliabilityBenchmarks();\nfetch("providers.json").then(r=>{if(!r.ok)throw Error("Could not load providers.json");return r.json()}).then(d=>{state.data=d;render();applyLang()}).catch(e=>{$("providerGrid").innerHTML=`<div class="empty">${escapeHtml(e.message)}. Run this site through a local web server (not file://) so providers.json can load.</div>`});
+loadReliabilityBenchmarks();
+fetch("providers.json").then(r=>{if(!r.ok)throw Error("Could not load providers.json");return r.json()}).then(d=>{state.data=d;render();applyLang()}).catch(e=>{$("providerGrid").innerHTML=`<div class="empty">${escapeHtml(e.message)}. Run this site through a local web server (not file://) so providers.json can load.</div>`});
