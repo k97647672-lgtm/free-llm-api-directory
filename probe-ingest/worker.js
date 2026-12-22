@@ -25,7 +25,7 @@ function sanitizeReport(input) {
   if (!validId(probe.id) || !validId(probe.region) || probe.regionSource !== "operator_declared_unverified") throw new Error("Invalid probe identity or region provenance");
   if (!Array.isArray(input.results) || input.results.length < 1 || input.results.length > MAX_RESULTS) throw new Error("Invalid result count");
   const results = input.results.map((result) => {
-    if (!result || typeof result !== "object" || !validId(result.providerId) || !validId(result.modelId)) throw new Error("Invalid provider/model result identity");
+    if (!result || typeof result !== "object" || !validCatalogueId(result.providerId) || !validCatalogueId(result.modelId)) throw new Error("Invalid provider/model result identity");
     if (typeof result.score !== "number" || !Number.isFinite(result.score) || result.score < 0 || result.score > 100) throw new Error("Invalid reliability score");
     const clean = pick(result, SAFE_RESULT);
     if (clean.taskResults && typeof clean.taskResults === "object") {
