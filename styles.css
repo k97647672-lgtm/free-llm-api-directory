@@ -43,3 +43,7 @@
 .benchmark-history-row span,.benchmark-delta{font-size:10px;color:var(--muted)}
 .benchmark-delta{margin:0 0 8px;font-weight:600}
 .benchmark-card .recommendation-reasons{overflow-wrap:anywhere}
+
+.recommendation-reliability{display:inline-block;border-radius:5px;padding:6px 8px;font:10px 'DM Mono';margin:0 0 10px;line-height:1.5}
+.measured-reliability{background:#eaf5ed;color:#176b4a}
+.unmeasured-reliability{background:#f1f3f1;color:#748078}
