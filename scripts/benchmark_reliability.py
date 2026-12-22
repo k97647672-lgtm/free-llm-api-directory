@@ -245,7 +245,7 @@ def summarize(item: dict[str, Any], samples: list[dict[str, Any]]) -> dict[str, 
 def build_history_entry(data: dict[str, Any]) -> dict[str, Any]:
     return {
         "runId": data["runId"], "generatedAt": data["generatedAt"],
-        "runMode": data["runMode"],
+        "runMode": data["runMode"], "suiteVersion": data["method"]["suiteVersion"],
         "results": [{key: result.get(key) for key in (
             "providerId", "providerName", "modelId", "modelName", "score",
             "availabilityPct", "medianLatencyMs", "taskPassPct", "confidence", "sampleCount"
