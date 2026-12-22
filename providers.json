@@ -1,6 +1,6 @@
 {
   "lastRefreshed": "2026-12-22",
-  "refreshNote": "Access classifications distinguish free model variants, recurring free tiers, developer evaluation access, legacy eligibility and temporary trials. Always verify current provider terms and quotas. Cloudflare Workers AI's free access is a shared 10,000-Neuron daily allocation; model-specific paid-only restrictions are called out. Google AI Studio's recurring free tier now includes selected current Gemini models; older Gemini 2.5 access remains separately marked as legacy-restricted. Cohere trial API access added separately from recurring free tiers; trial keys are limited to evaluation use. Kilo AI Gateway added as a free-model router; its documented free model variants support anonymous access, with shared account/IP rate limits and no published fixed quota.",
+  "refreshNote": "Access classifications distinguish free model variants, recurring free tiers, developer evaluation access, legacy eligibility and temporary trials. Always verify current provider terms and quotas. Cloudflare Workers AI's free access is a shared 10,000-Neuron daily allocation; model-specific paid-only restrictions are called out. Google AI Studio's recurring free tier now includes selected current Gemini models; older Gemini 2.5 access remains separately marked as legacy-restricted. Cohere trial API access added separately from recurring free tiers; trial keys are limited to evaluation use. Kilo AI Gateway added as a free-model router; its documented free model variants support anonymous access, with shared account/IP rate limits and no published fixed quota. Alibaba Cloud Model Studio added as a Singapore-only new-user trial quota; its 90-day expiry and pay-as-you-go overage risk are explicitly disclosed.",
   "providers": [
     {
       "id": "google-ai-studio",
@@ -407,6 +407,45 @@
         "https://kilo.ai/docs/gateway/api-reference",
         "https://kilo.ai/docs/gateway/usage-and-billing",
         "https://kilo.ai/gateway"
+      ]
+    },
+    {
+      "id": "alibaba-model-studio",
+      "name": "Alibaba Cloud Model Studio",
+      "status": "trial",
+      "freeLabel": "New-user trial quota · 1M tokens · 90 days",
+      "signup": "Alibaba Cloud account + complete account information + Model Studio Singapore activation + API key",
+      "card": "Payment-method requirement is not universally specified; after quota exhaustion/expiry, usage can switch to pay-as-you-go unless Free Quota Only is enabled",
+      "phone": "Account verification requirements may vary; check current signup flow",
+      "baseUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+      "keyUrl": "https://modelstudio.console.alibabacloud.com/ap-southeast-1/settings/api-key",
+      "docsUrl": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash",
+      "models": [
+        {
+          "id": "qwen3.8-flash",
+          "name": "Qwen 3.8 Flash",
+          "context": "1,000,000 tokens",
+          "limits": "Singapore region only: 1,000,000-token new-user free quota for this model; valid for 90 days from activation/model release/approval (whichever is later). Enable Free Quota Only to stop calls rather than incur overage.",
+          "modalities": [
+            "text",
+            "image input",
+            "video input"
+          ],
+          "baseUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+          "model": "qwen3.8-flash",
+          "apiStyle": "openai",
+          "free": false,
+          "accessType": "trial",
+          "accessLabel": "Temporary trial quota · 90 days"
+        }
+      ],
+      "notes": "Alibaba Cloud Model Studio grants new users a free inference quota for eligible models in the Singapore region. The Qwen 3.8 Flash pricing table lists a 1,000,000-token free quota for this model. The quota is temporary and expires 90 days after the applicable activation, model release, or approval date. Once the quota is exhausted or expires, billing can switch automatically to pay-as-you-go. Free Quota Only is disabled by default; users should enable it in the console before making calls if they want requests to stop at quota exhaustion and avoid overage charges. This is a trial, not recurring free access. API keys and endpoints are region-specific; the listed DashScope endpoint is the Singapore OpenAI-compatible endpoint.",
+      "sources": [
+        "https://www.alibabacloud.com/help/en/model-studio/new-free-quota",
+        "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+        "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash",
+        "https://www.alibabacloud.com/help/en/model-studio/get-api-key",
+        "https://www.alibabacloud.com/help/en/model-studio/base-url"
       ]
     }
   ]
