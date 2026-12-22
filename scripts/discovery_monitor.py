@@ -118,6 +118,10 @@ def normalize(source, record):
     if kind == "model_registry":
         item.update(access_classification="unverified", verification_status="registry_entry_only",
                     warning="Registry presence does not establish hosted inference or free API access.")
+    elif kind == "model_catalog" and source.get("sourceRole") == "live_inference_router_catalog":
+        item.update(access_classification="unverified",
+                    verification_status="live_router_model_listing",
+                    warning="The router lists this model for hosted inference; this does not establish a free tier or direct access from the underlying provider.")
     elif kind == "model_catalog":
         item.update(access_classification="unverified", verification_status="catalogue_candidate",
                     warning="Catalogue pricing requires complete pricing and eligibility review.")
@@ -127,10 +131,6 @@ def normalize(source, record):
     elif kind == "provider_documentation":
         item.update(verification_status="official_documentation_fingerprint",
                     warning="A documentation-page change is a review signal, not proof of a model, API, or pricing change.")
-    elif kind == "model_catalog" and source.get("sourceRole") == "live_inference_router_catalog":
-        item.update(access_classification="unverified",
-                    verification_status="live_router_model_listing",
-                    warning="The router lists this model for hosted inference; this does not establish a free tier or direct access from the underlying provider.")
     else:
         item["verification_status"] = "announcement_lead"
     return item
