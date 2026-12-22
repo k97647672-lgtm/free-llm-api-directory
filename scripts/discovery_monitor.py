@@ -92,6 +92,14 @@ def mapped(record, fields):
 
 def normalize(source, record):
     item = mapped(record, source.get("fields", {}))
+    # Preserve useful feed/page fields when a source has no explicit mapping.
+    # Without this, RSS entries and HTML content hashes collapse to one
+    # unchanged source-level fingerprint and announcements are silently missed.
+    if not source.get("fields"):
+        for key in ("title", "link", "description", "pubdate", "updated",
+                    "id", "url", "content_hash"):
+            if record.get(key) is not None:
+                item[key] = record[key]
     item.update({
         "source_id": source["id"],
         "source_url": source["url"],
@@ -99,6 +107,10 @@ def normalize(source, record):
         "source_trust": source.get("trust", "unrated"),
         "discovery_kind": source.get("kind", "unknown"),
     })
+    if source.get("sourceRole"):
+        item["source_role"] = source["sourceRole"]
+    if source.get("requiresApiKey") is not None:
+        item["requires_api_key"] = source["requiresApiKey"]
     for key in ("provider", "providerId", "providerCategory"):
         if source.get(key):
             item[{"providerId": "provider_id", "providerCategory": "provider_category"}.get(key, key)] = source[key]
@@ -112,6 +124,13 @@ def normalize(source, record):
     elif kind == "provider_discovery":
         item.update(verification_status="discovery_lead",
                     warning="Repository metadata is not proof of a provider-operated API.")
+    elif kind == "provider_documentation":
+        item.update(verification_status="official_documentation_fingerprint",
+                    warning="A documentation-page change is a review signal, not proof of a model, API, or pricing change.")
+    elif kind == "model_catalog" and source.get("sourceRole") == "live_inference_router_catalog":
+        item.update(access_classification="unverified",
+                    verification_status="live_router_model_listing",
+                    warning="The router lists this model for hosted inference; this does not establish a free tier or direct access from the underlying provider.")
     else:
         item["verification_status"] = "announcement_lead"
     return item
