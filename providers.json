@@ -1,6 +1,6 @@
 {
   "lastRefreshed": "2026-12-22",
-  "refreshNote": "Access classifications distinguish free model variants, recurring free tiers, developer evaluation access, legacy eligibility and temporary trials. Always verify current provider terms and quotas. Cloudflare Workers AI's free access is a shared 10,000-Neuron daily allocation; model-specific paid-only restrictions are called out. Google AI Studio's recurring free tier now includes selected current Gemini models; older Gemini 2.5 access remains separately marked as legacy-restricted.",
+  "refreshNote": "Access classifications distinguish free model variants, recurring free tiers, developer evaluation access, legacy eligibility and temporary trials. Always verify current provider terms and quotas. Cloudflare Workers AI's free access is a shared 10,000-Neuron daily allocation; model-specific paid-only restrictions are called out. Google AI Studio's recurring free tier now includes selected current Gemini models; older Gemini 2.5 access remains separately marked as legacy-restricted. Cohere trial API access added separately from recurring free tiers; trial keys are limited to evaluation use.",
   "providers": [
     {
       "id": "google-ai-studio",
@@ -317,6 +317,44 @@
         "https://developers.cloudflare.com/workers-ai/models/glm-4.7-flash/",
         "https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/",
         "https://developers.cloudflare.com/changelog/post/2026-07-28-models-require-workers-paid/"
+      ]
+    },
+    {
+      "id": "cohere",
+      "name": "Cohere API",
+      "status": "trial",
+      "freeLabel": "Free trial key · evaluation use",
+      "signup": "Cohere account + trial API key",
+      "card": "Cohere documents trial-key signup without a stated payment-method requirement; confirm current signup flow. Trial access is limited and not a production entitlement.",
+      "phone": "Not specified in the public trial-key documentation",
+      "baseUrl": "https://api.cohere.ai/compatibility/v1",
+      "keyUrl": "https://dashboard.cohere.com/api-keys",
+      "docsUrl": "https://docs.cohere.com/docs/compatibility-api",
+      "models": [
+        {
+          "id": "command-a-plus-05-2026",
+          "name": "Command A+",
+          "context": "128,000 input tokens; 64,000 max output",
+          "limits": "Trial key: 20 requests/minute for Chat; 1,000 API calls/month across trial usage. Model and endpoint limits may differ; check current Cohere docs/dashboard.",
+          "modalities": [
+            "text",
+            "image input",
+            "tools"
+          ],
+          "baseUrl": "https://api.cohere.ai/compatibility/v1",
+          "model": "command-a-plus-05-2026",
+          "apiStyle": "openai",
+          "free": false,
+          "accessType": "trial",
+          "accessLabel": "Free trial · limited evaluation"
+        }
+      ],
+      "notes": "Cohere issues a free, rate-limited trial key on signup. Trial keys are intended for testing and proof-of-concept work, not production service. Command A+ supports text and image input. The OpenAI-compatible endpoint is documented by Cohere. Trial usage is limited to 20 Chat requests per minute and 1,000 API calls per month; other endpoint-specific limits may differ. This is classified as a temporary/evaluation trial, not a recurring free tier.",
+      "sources": [
+        "https://docs.cohere.com/docs/going-live",
+        "https://docs.cohere.com/docs/rate-limits",
+        "https://docs.cohere.com/docs/compatibility-api",
+        "https://docs.cohere.com/docs/command-a-plus"
       ]
     }
   ]
