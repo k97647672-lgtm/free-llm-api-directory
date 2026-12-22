@@ -178,3 +178,21 @@ is not independently verified. Reports therefore label the region source as
 `operator_declared_unverified`; this is groundwork for independently operated probes,
 not a claim that multi-region measurements are already active. Do not compare scores from
 different suite versions as if they were identical tests.
+
+
+### Independent probe aggregation
+
+The runner records an optional probe ID and operator-declared region label. To compare
+independently operated probes, place sanitized runner snapshots (the generated
+`benchmarks/latest.json` files) in `benchmarks/probes/inbox/` and run:
+
+```bash
+python scripts/aggregate_benchmark_probes.py
+```
+
+The aggregator discovers every JSON snapshot in that folder; it does not maintain a
+provider, model, probe, or region allowlist. It groups results by provider, model, suite
+version and declared region, and requires distinct probe identities before it marks
+multi-region samples as present. This is not geographic verification: region labels remain
+operator-declared and are explicitly marked unverified. Results from different suite versions
+are kept separate. No probe snapshots or credentials are bundled by default.
