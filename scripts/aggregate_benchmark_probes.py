@@ -101,7 +101,7 @@ def main() -> None:
     parser.add_argument("--input-dir", type=Path, default=DEFAULT_INPUT)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     args = parser.parse_args()
-    paths = sorted(args.input_dir.glob("*.json"))
+    paths = sorted(args.input_dir.rglob("*.json"))
     if not paths:
         raise SystemExit("No probe snapshots found; nothing was aggregated.")
     reports = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
