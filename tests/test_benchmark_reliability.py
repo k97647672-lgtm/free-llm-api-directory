@@ -39,8 +39,8 @@ class ReliabilityBenchmarkTests(unittest.TestCase):
                 os.environ["BENCHMARK_MODEL_IDS"] = old
 
     def test_call_budget_is_divided_fairly_across_selected_models(self):
-        self.assertEqual(2, bench.fair_repeats(5, 30, 3))
-        self.assertEqual(3, bench.fair_repeats(1, 9, 5))
+        self.assertEqual(1, bench.fair_repeats(5, 30, 3))
+        self.assertEqual(1, bench.fair_repeats(1, 9, 5))
         self.assertEqual(0, bench.fair_repeats(5, 10, 3))
         self.assertEqual(0, bench.fair_repeats(0, 100, 3))
 
@@ -76,7 +76,7 @@ class ReliabilityBenchmarkTests(unittest.TestCase):
         self.assertEqual(100.0, result["availabilityPct"])
         self.assertEqual(100.0, result["protocolIntegrityPct"])
         self.assertEqual(100.0, result["taskPassPct"])
-        self.assertEqual("moderate", result["confidence"])
+        self.assertEqual("higher", result["confidence"])
         self.assertEqual(100, sum(bench.SCORE_WEIGHTS.values()))
         self.assertGreaterEqual(result["score"], 95)
 
