@@ -16,6 +16,10 @@ function pick(source, fields) {
 function validId(value) {
   return typeof value === "string" && /^[A-Za-z0-9._-]{1,80}$/.test(value);
 }
+
+function validCatalogueId(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 256 && !/[\u0000-\u001f\u007f]/.test(value);
+}
 function sanitizeReport(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Report must be a JSON object");
   if (input.schemaVersion !== 2 || typeof input.runId !== "string" || !validId(input.runId)) throw new Error("Unsupported report schema or invalid run ID");
