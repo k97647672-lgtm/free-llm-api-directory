@@ -96,6 +96,35 @@ class ReliabilityBenchmarkTests(unittest.TestCase):
         self.assertEqual(50.0, result["availabilityPct"])
         self.assertIn("timeout", result["errorClasses"])
 
+    def test_http_success_with_invalid_json_counts_as_available_not_protocol_valid(self):
+        from unittest.mock import patch
+
+        class FakeResponse:
+            status = 200
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, limit):
+                return b"not-json"
+
+        class FakeOpener:
+            def open(self, request, timeout):
+                return FakeResponse()
+
+        item = {"provider": {"id": "p", "name": "Provider", "baseUrl": "https://api.example.test/v1"},
+                "model": {"id": "m", "name": "Model", "model": "m", "apiStyle": "openai"},
+                "auth": {}}
+        with patch.object(bench.urllib.request, "build_opener", return_value=FakeOpener()):
+            result = bench.request_once(item, bench.TASKS[0], 5)
+        self.assertTrue(result["ok"])
+        self.assertFalse(result["protocol_ok"])
+        self.assertEqual("invalid_json", result["error_class"])
+
+    def test_redirect_handler_never_forwards_credentials(self):
+        handler = bench.NoRedirectHandler()
+        self.assertIsNone(handler.redirect_request(None, None, 302, "Found", {}, "https://other.test"))
+
     def test_history_entry_never_contains_response_text_or_credentials(self):
         report = {"runId": "test", "generatedAt": "2026-01-01T00:00:00+00:00",
                   "runMode": "test", "method": {"suiteVersion": 1}, "results": [{"providerId": "p", "modelId": "m",
