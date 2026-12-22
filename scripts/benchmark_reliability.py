@@ -17,6 +17,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote, urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOGUE = ROOT / "providers.json"
@@ -87,6 +88,24 @@ def eligible_models(catalogue: dict[str, Any], credentials: dict[str, dict[str, 
     return models
 
 
+def provider_base_url(provider: dict[str, Any], model: dict[str, Any], auth: dict[str, str]) -> str:
+    base = str(model.get("baseUrl") or provider.get("baseUrl") or "").rstrip("/")
+    if provider.get("accountIdRequired"):
+        if not auth.get("account_id"):
+            raise ValueError("missing account identifier")
+        base = base.replace("{account_id}", quote(auth["account_id"], safe=""))
+    parsed = urlparse(base)
+    if parsed.scheme != "https" or not parsed.hostname or "{account_id}" in base:
+        raise ValueError("provider endpoint must be a complete HTTPS URL")
+    return base
+
+
+class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # Never forward provider credentials to a redirected host.
+        return None
+
+
 def extract_text(parsed: dict[str, Any], style: str) -> str:
     if style == "google":
         candidates = parsed.get("candidates") or []
@@ -124,9 +143,11 @@ def evaluate_task(task: dict[str, Any], answer: str) -> bool:
 
 def request_once(item: dict[str, Any], task: dict[str, Any], timeout: float) -> dict[str, Any]:
     provider, model, auth = item["provider"], item["model"], item["auth"]
-    base = str(model.get("baseUrl") or provider.get("baseUrl") or "").rstrip("/")
-    if provider.get("accountIdRequired"):
-        base = base.replace("{account_id}", auth["account_id"])
+    try:
+        base = provider_base_url(provider, model, auth)
+    except ValueError:
+        return {"task_id": task["id"], "ok": False, "protocol_ok": False, "task_pass": False,
+                "latency_ms": 0, "http_status": None, "error_class": "invalid_endpoint"}
     api_key = auth.get("api_key", "")
     style = model.get("apiStyle")
     if style == "google":
@@ -148,7 +169,7 @@ def request_once(item: dict[str, Any], task: dict[str, Any], timeout: float) -> 
                                  headers=headers, method="POST")
     started = time.perf_counter()
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as response:
+        with urllib.request.build_opener(NoRedirectHandler).open(req, timeout=timeout) as response:
             raw = response.read(1_000_000)
             elapsed = (time.perf_counter() - started) * 1000
             parsed = json.loads(raw.decode("utf-8"))
