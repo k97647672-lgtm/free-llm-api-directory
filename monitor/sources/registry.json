@@ -57,6 +57,63 @@
       "evidenceUrl": "https://huggingface.co/blog",
       "trust": "official",
       "baselineOnly": true
+    },
+    {
+      "id": "github-serverless-inference-discovery",
+      "enabled": true,
+      "kind": "provider_discovery",
+      "format": "json",
+      "url": "https://api.github.com/search/repositories?q=%22serverless+inference%22+LLM+API&sort=updated&order=desc&per_page=50",
+      "recordsPath": "items",
+      "fields": {
+        "name": "full_name",
+        "description": "description",
+        "url": "html_url",
+        "updatedAt": "updated_at",
+        "stars": "stargazers_count",
+        "language": "language"
+      },
+      "evidenceUrl": "https://docs.github.com/en/rest/search/search#search-repositories",
+      "trust": "discovery_signal",
+      "baselineOnly": true
+    },
+    {
+      "id": "github-model-serving-platform-discovery",
+      "enabled": true,
+      "kind": "provider_discovery",
+      "format": "json",
+      "url": "https://api.github.com/search/repositories?q=%22model+serving%22+inference+platform+API&sort=updated&order=desc&per_page=50",
+      "recordsPath": "items",
+      "fields": {
+        "name": "full_name",
+        "description": "description",
+        "url": "html_url",
+        "updatedAt": "updated_at",
+        "stars": "stargazers_count",
+        "language": "language"
+      },
+      "evidenceUrl": "https://docs.github.com/en/rest/search/search#search-repositories",
+      "trust": "discovery_signal",
+      "baselineOnly": true
+    },
+    {
+      "id": "github-openai-compatible-provider-discovery",
+      "enabled": true,
+      "kind": "provider_discovery",
+      "format": "json",
+      "url": "https://api.github.com/search/repositories?q=%22OpenAI-compatible%22+inference+API+provider&sort=updated&order=desc&per_page=50",
+      "recordsPath": "items",
+      "fields": {
+        "name": "full_name",
+        "description": "description",
+        "url": "html_url",
+        "updatedAt": "updated_at",
+        "stars": "stargazers_count",
+        "language": "language"
+      },
+      "evidenceUrl": "https://docs.github.com/en/rest/search/search#search-repositories",
+      "trust": "discovery_signal",
+      "baselineOnly": true
     }
   ]
 }
