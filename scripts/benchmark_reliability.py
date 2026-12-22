@@ -25,18 +25,44 @@ OUTPUT = ROOT / "benchmarks" / "latest.json"
 HISTORY = ROOT / "benchmarks" / "history.json"
 ARCHIVE = ROOT / "benchmarks" / "history"
 ELIGIBLE_ACCESS = {"free_model", "free_tier"}
-TASKS = [
-    {"id": "exact_marker", "prompt": "Reply with exactly this text and nothing else: BENCHMARK_OK",
-     "kind": "exact", "expected": "BENCHMARK_OK"},
-    {"id": "arithmetic", "prompt": "What is 19 multiplied by 23? Reply with only the number.",
-     "kind": "number", "expected": 437},
-    {"id": "json_structure", "prompt": 'Return only a JSON object with exactly these values: {"status":"ok","count":3}.',
-     "kind": "json", "expected": {"status": "ok", "count": 3}},
-]
-SCORE_WEIGHTS = {
-    "availability": 35, "latency": 20, "stability": 15,
-    "protocolIntegrity": 10, "taskQuality": 20,
-}
+SUITE_FILE = ROOT / "benchmarks" / "task_suites" / "default.json"
+SUPPORTED_EVALUATORS = {"exact", "number", "json"}
+
+
+def load_task_suite(path: Path = SUITE_FILE) -> dict[str, Any]:
+    """Load a versioned, data-driven task suite; no provider/model list lives here."""
+    suite = json.loads(path.read_text(encoding="utf-8"))
+    tasks = suite.get("tasks")
+    weights = suite.get("scoreWeights")
+    if not isinstance(tasks, list) or not tasks:
+        raise ValueError("Benchmark suite must define a non-empty tasks array")
+    ids = [task.get("id") for task in tasks if isinstance(task, dict)]
+    if len(ids) != len(tasks) or any(not isinstance(task_id, str) or not task_id for task_id in ids):
+        raise ValueError("Every benchmark task must have a non-empty string ID")
+    if len(set(ids)) != len(ids):
+        raise ValueError("Benchmark task IDs must be unique")
+    for task in tasks:
+        if task.get("kind") not in SUPPORTED_EVALUATORS or not isinstance(task.get("prompt"), str) or not task["prompt"]:
+            raise ValueError("Each task needs a prompt and a supported evaluator")
+        if "expected" not in task:
+            raise ValueError("Each task needs an expected value")
+    if not isinstance(weights, dict) or not weights or any(
+        not isinstance(value, (int, float)) or value < 0 for value in weights.values()
+    ) or round(sum(weights.values()), 6) != 100:
+        raise ValueError("Benchmark score weights must be non-negative and sum to 100")
+    latency_reference = suite.get("latencyReferenceMs")
+    if not isinstance(latency_reference, (int, float)) or latency_reference <= 0:
+        raise ValueError("latencyReferenceMs must be a positive number")
+    if not isinstance(suite.get("suiteVersion"), int) or suite["suiteVersion"] < 1:
+        raise ValueError("suiteVersion must be a positive integer")
+    return suite
+
+
+SUITE = load_task_suite()
+TASKS = SUITE["tasks"]
+SCORE_WEIGHTS = SUITE["scoreWeights"]
+SUITE_VERSION = SUITE["suiteVersion"]
+LATENCY_REFERENCE_MS = SUITE["latencyReferenceMs"]
 
 
 def utc_now() -> str:
@@ -137,7 +163,7 @@ def evaluate_task(task: dict[str, Any], answer: str) -> bool:
             parsed = json.loads(value)
         except json.JSONDecodeError:
             return False
-        return isinstance(parsed, dict) and parsed == task["expected"]
+        return isinstance(parsed, (dict, list)) and parsed == task["expected"]
     return False
 
 
@@ -234,7 +260,7 @@ def summarize(item: dict[str, Any], samples: list[dict[str, Any]]) -> dict[str, 
     stability_rate = statistics.mean(task_stability) if task_stability else 0
     availability_points = SCORE_WEIGHTS["availability"] * availability
     latency_points = SCORE_WEIGHTS["latency"] * (
-        max(0, min(1, 1 - (median or 30000) / 10000)) if median is not None else 0)
+        max(0, min(1, 1 - (median or LATENCY_REFERENCE_MS * 3) / LATENCY_REFERENCE_MS)) if median is not None else 0)
     stability_points = SCORE_WEIGHTS["stability"] * stability_rate
     protocol_points = SCORE_WEIGHTS["protocolIntegrity"] * protocol_rate
     task_points = SCORE_WEIGHTS["taskQuality"] * task_rate
@@ -309,7 +335,7 @@ def run() -> dict[str, Any]:
     if not candidates:
         raise SystemExit("No eligible recurring-free models have credentials configured.")
     repeats = max(1, min(int(os.environ.get("BENCHMARK_REPEATS", "3")), 10))
-    max_calls = max(1, min(int(os.environ.get("BENCHMARK_MAX_CALLS", "30")), 100))
+    max_calls = max(1, min(int(os.environ.get("BENCHMARK_MAX_CALLS", "100")), 300))
     timeout = max(3.0, min(float(os.environ.get("BENCHMARK_TIMEOUT_SECONDS", "20")), 60.0))
     pause = max(0.0, min(float(os.environ.get("BENCHMARK_PAUSE_SECONDS", "2")), 30.0))
     actual_repeats = fair_repeats(len(candidates), max_calls, repeats)
@@ -336,10 +362,10 @@ def run() -> dict[str, Any]:
         "schemaVersion": 2, "runId": run_id(), "generatedAt": utc_now(),
         "runMode": "authenticated_synthetic_canary",
         "method": {
-            "suiteVersion": 1, "taskIds": [task["id"] for task in TASKS],
-            "scoreWeights": SCORE_WEIGHTS, "latencyReferenceMs": 10000,
+            "suiteVersion": SUITE_VERSION, "taskIds": [task["id"] for task in TASKS],
+            "scoreWeights": SCORE_WEIGHTS, "latencyReferenceMs": LATENCY_REFERENCE_MS,
             "timeoutSeconds": timeout, "repeatsPerTask": actual_repeats,
-            "maxCalls": max_calls, "runnerRegion": "GitHub-hosted ubuntu-latest; region not guaranteed",
+            "maxCalls": max_calls, "probe": {"id": os.environ.get("BENCHMARK_PROBE_ID", "github-hosted-default"), "region": os.environ.get("BENCHMARK_PROBE_REGION") or "unknown", "regionSource": "operator_declared_unverified"},
             "note": "Canary evidence only. Task suite is deterministic but not a comprehensive model-quality evaluation."
         },
         "summary": {"callsMade": calls, "testedModels": len(results),
