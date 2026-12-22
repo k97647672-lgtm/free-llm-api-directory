@@ -215,11 +215,8 @@ def main():
                     "change_type": "changed", "provider": "OpenRouter", "provider_id": "openrouter",
                     **change, "verification_status": "catalogue_change",
                 })
-        open_state["model_snapshots"] = {m["id"]: openrouter_snapshot(m) for m in catalog if m.get("id")}
-        open_state["catalogue_model_count"] = len(catalog)
-        open_state["last_checked"] = datetime.now(timezone.utc).isoformat()
-        OPENROUTER_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-        OPENROUTER_STATE_FILE.write_text(json.dumps(open_state, indent=2) + "\n", encoding="utf-8")
+        open_state["_pending_model_snapshots"] = {m["id"]: openrouter_snapshot(m) for m in catalog if m.get("id")}
+        open_state["_pending_catalogue_model_count"] = len(catalog)
     except Exception as exc:
         errors["openrouter-model-catalog"] = str(exc)
         print("WARN OpenRouter: " + str(exc), file=sys.stderr)
@@ -227,9 +224,17 @@ def main():
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     state["last_checked"] = now
     state["source_errors"] = errors
-    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    STATE_FILE.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
     if not findings:
+        state["last_checked"] = now
+        state["source_errors"] = errors
+        STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        STATE_FILE.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        if "_pending_model_snapshots" in open_state:
+            open_state["model_snapshots"] = open_state.pop("_pending_model_snapshots")
+            open_state["catalogue_model_count"] = open_state.pop("_pending_catalogue_model_count")
+            open_state["last_checked"] = datetime.now(timezone.utc).isoformat()
+            OPENROUTER_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            OPENROUTER_STATE_FILE.write_text(json.dumps(open_state, indent=2) + "\n", encoding="utf-8")
         print("No new or changed discovery records.")
         return
 
@@ -275,6 +280,22 @@ def main():
                          "LLM discovery review — " + str(len(findings)) + " new or changed record(s)",
                          "\n".join(lines))
     print("GitHub Issue created: " + str(issue.get("html_url", "(URL unavailable)")))
+    state["last_checked"] = now
+    state["source_errors"] = errors
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    STATE_FILE.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    if "_pending_model_snapshots" in open_state:
+        open_state["model_snapshots"] = open_state.pop("_pending_model_snapshots")
+        open_state["catalogue_model_count"] = open_state.pop("_pending_catalogue_model_count")
+        open_state["last_checked"] = datetime.now(timezone.utc).isoformat()
+        open_state.setdefault("alerted_ids", [])
+        open_state["alerted_ids"] = sorted(set(open_state["alerted_ids"]) | {
+            item["id"] for item in findings
+            if item.get("source_id") == "openrouter-model-catalog"
+            and item.get("verification_status") == "zero_price_candidate"
+        })
+        OPENROUTER_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        OPENROUTER_STATE_FILE.write_text(json.dumps(open_state, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
