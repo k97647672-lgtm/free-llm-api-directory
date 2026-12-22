@@ -67,6 +67,23 @@
           "free": true,
           "accessType": "free_tier",
           "accessLabel": "Free tier · project quota"
+        },
+        {
+          "id": "gemini-3.1-flash-lite",
+          "name": "Gemini 3.1 Flash-Lite",
+          "context": "See current model card",
+          "limits": "Free input/output tokens on eligible Free-tier projects; RPM / TPM / RPD are project-specific and shown in Google AI Studio. Search grounding is not included in the free model tier.",
+          "modalities": [
+            "text",
+            "image",
+            "video"
+          ],
+          "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+          "model": "gemini-3.1-flash-lite",
+          "apiStyle": "google",
+          "free": true,
+          "accessType": "free_tier",
+          "accessLabel": "Free tier · project quota"
         }
       ],
       "notes": "Google AI Studio offers a recurring no-cost Gemini Developer API tier without a payment method for selected models. Gemini 3.8 Flash and Gemini 3.5 Flash-Lite are listed as free of charge for standard input/output on the official pricing page. Free-tier rate limits vary by model and project; check the active project's limits in Google AI Studio rather than relying on a universal quota. Free-tier prompts and responses may be used to improve Google's products. The existing Gemini 2.5 Flash entry is retained as legacy / eligibility restricted because Google limits access to users who previously used 2.5 models. Google Search grounding is not included in the free tier for Gemini 3.8 Flash; do not assume the free model allowance covers grounding.",
@@ -75,7 +92,8 @@
         "https://ai.google.dev/gemini-api/docs/rate-limits",
         "https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash",
         "https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite",
-        "https://ai.google.dev/gemini-api/docs/terms"
+        "https://ai.google.dev/gemini-api/docs/terms",
+        "https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite"
       ]
     },
     {
