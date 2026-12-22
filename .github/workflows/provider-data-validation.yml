@@ -6,24 +6,34 @@ on:
     paths:
       - "providers.json"
       - "scripts/validate_providers.py"
-      - "scripts/benchmark_reliability.py"\n      - "scripts/run_probe.py"\n      - "scripts/aggregate_benchmark_probes.py"\n      - "probe-ingest/**"\n      - ".github/workflows/deploy-probe-ingest.yml"\n      - ".github/workflows/aggregate-probe-reports.yml"\n      - "tests/test_aggregate_benchmark_probes.py"\n      - "tests/test_run_probe.py"
-      - "tests/test_provider_registry.py"
-      - "tests/test_benchmark_reliability.py"
+      - "scripts/benchmark_reliability.py"
+      - "scripts/run_probe.py"
+      - "scripts/aggregate_benchmark_probes.py"
+      - "probe-ingest/**"
+      - "tests/test_*.py"
       - "app.js"
       - "index.html"
+      - "styles.css"
       - ".github/workflows/provider-data-validation.yml"
       - ".github/workflows/reliability-benchmark.yml"
+      - ".github/workflows/deploy-probe-ingest.yml"
+      - ".github/workflows/aggregate-probe-reports.yml"
   pull_request:
     paths:
       - "providers.json"
       - "scripts/validate_providers.py"
       - "scripts/benchmark_reliability.py"
-      - "tests/test_provider_registry.py"
-      - "tests/test_benchmark_reliability.py"
+      - "scripts/run_probe.py"
+      - "scripts/aggregate_benchmark_probes.py"
+      - "probe-ingest/**"
+      - "tests/test_*.py"
       - "app.js"
       - "index.html"
+      - "styles.css"
       - ".github/workflows/provider-data-validation.yml"
       - ".github/workflows/reliability-benchmark.yml"
+      - ".github/workflows/deploy-probe-ingest.yml"
+      - ".github/workflows/aggregate-probe-reports.yml"
   workflow_dispatch:
 
 permissions:
@@ -41,9 +51,11 @@ jobs:
           python-version: "3.12"
       - name: Validate provider catalogue
         run: python scripts/validate_providers.py
-      - name: Run provider catalogue tests
-        run: python -m unittest discover -s tests -p "test_provider_registry.py" -v
-      - name: Run reliability benchmark engine tests
-        run: python -m unittest discover -s tests -p "test_benchmark_reliability.py" -v
-      - name: Check browser JavaScript syntax
-        run: node --check app.js
+      - name: Run complete offline test suite
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Check JavaScript syntax
+        run: |
+          node --check app.js
+          node --check probe-ingest/worker.js
+      - name: Compile Python scripts and tests
+        run: python -m compileall -q scripts tests
