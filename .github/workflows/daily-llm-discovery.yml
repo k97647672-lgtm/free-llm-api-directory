@@ -70,14 +70,15 @@ jobs:
             exit 0
           fi
           if [ -z "$BENCHMARK_CREDENTIALS" ]; then
-            echo "Benchmark approval was given, but BENCHMARK_CREDENTIALS is missing. No provider API calls were sent."
-            exit 1
+            echo "Benchmark was approved, but BENCHMARK_CREDENTIALS is missing. Skipping API tests; discovery and validation will still be saved. No provider API calls were sent."
+            exit 0
           fi
           python scripts/benchmark_reliability.py
 
       - name: Save discovery and reliability history
         run: |
-          git add monitor/state/openrouter.json monitor/state/discovery_state.json benchmarks/latest.json benchmarks/history.json benchmarks/history/
+          git add monitor/state/openrouter.json monitor/state/discovery_state.json benchmarks/latest.json benchmarks/history.json
+          if [ -d benchmarks/history ]; then git add benchmarks/history/; fi
           if git diff --cached --quiet; then
             echo "No discovery or benchmark changes to save."
           else
