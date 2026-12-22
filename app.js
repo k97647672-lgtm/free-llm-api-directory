@@ -62,12 +62,12 @@ curl "https://generativelanguage.googleapis.com/v1beta/models/${m.model}:generat
  $("outputName").textContent=tool+" · settings";$("configOutput").textContent=out;$("configNote").textContent=note;
 }
 $("generate").addEventListener("click",generateConfig);$("tool").addEventListener("change",generateConfig);$("configModel").addEventListener("change",generateConfig);$("keyPlaceholder").addEventListener("input",generateConfig);
-$("playProvider").addEventListener("change",()=>{let p=state.data.providers.find(x=>x.id===$("playProvider").value);let m=p?.models.find(x=>x.apiStyle==="openai");$("playModel").value=m?.model||"";});
+$("playProvider").addEventListener("change",()=>{let p=state.data.providers.find(x=>x.id===$("playProvider").value);let m=p?.models.find(x=>x.apiStyle==="openai");$("playModel").value=m?.model||"";const needsAccount=!!p?.accountIdRequired;$("playAccountIdLabel").hidden=!needsAccount;$("playAccountId").hidden=!needsAccount;});
 $("runPrompt").addEventListener("click",async()=>{
- const p=state.data.providers.find(x=>x.id===$("playProvider").value),key=$("playKey").value.trim(),model=$("playModel").value.trim(),prompt=$("prompt").value;
- if(!key||!model||!prompt){$("playStatus").textContent="Add key, model and prompt";return}
+ const p=state.data.providers.find(x=>x.id===$("playProvider").value),key=$("playKey").value.trim(),model=$("playModel").value.trim(),prompt=$("prompt").value,accountId=$("playAccountId").value.trim();
+ if(!key||!model||!prompt||(p.accountIdRequired&&!accountId)){$("playStatus").textContent=p.accountIdRequired&&!accountId?"Add your Cloudflare Account ID, API token, model and prompt":"Add key, model and prompt";return}
  $("runPrompt").disabled=true;$("playStatus").textContent="Sending…";$("responseText").textContent="";
- try{const r=await fetch(p.baseUrl.replace(/\/$/,"")+"/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model,messages:[{role:"user",content:prompt}],temperature:.7})});
+ try{const baseUrl=p.baseUrl.replace("{account_id}",encodeURIComponent(accountId)).replace(/\/$/,"");const r=await fetch(baseUrl+"/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model,messages:[{role:"user",content:prompt}],temperature:.7})});
  const body=await r.json();if(!r.ok)throw new Error(body.error?.message||JSON.stringify(body));$("responseText").textContent=body.choices?.[0]?.message?.content||JSON.stringify(body,null,2);$("playStatus").textContent="HTTP "+r.status}
  catch(e){$("responseText").textContent="Request failed: "+e.message+"\n\nPossible causes: invalid key/model, quota exhausted, endpoint mismatch, or browser CORS policy. Try the provider's official playground or SDK.";$("playStatus").textContent="Error"}
  finally{$("runPrompt").disabled=false}
