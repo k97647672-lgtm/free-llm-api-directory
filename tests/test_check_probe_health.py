@@ -30,7 +30,7 @@ class ProbeHealthTests(unittest.TestCase):
         self.assertEqual(1, result["staleProbeCount"])
         self.assertEqual("stale", result["probes"][0]["status"])
 
-    def test_reports_unknown_when_no_probe_has_ever_reported(self):
+    def test_rejects_non_positive_stale_threshold(self):\n        with self.assertRaises(ValueError):\n            health.build_health([], 0)\n\n    def test_reports_unknown_when_no_probe_has_ever_reported(self):
         result = health.build_health([], 36, datetime(2026, 12, 22, tzinfo=timezone.utc))
         self.assertEqual(0, result["observedProbeCount"])
         self.assertEqual(0, result["staleProbeCount"])
