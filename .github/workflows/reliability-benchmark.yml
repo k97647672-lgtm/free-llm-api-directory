@@ -59,7 +59,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Run offline benchmark unit tests
-        run: python -m unittest discover -s tests -p "test_benchmark_reliability.py" -v
+        run: python -m unittest discover -s tests -p "test_*benchmark*.py" -v
       - name: Verify explicit approval and credentials
         if: ${{ inputs.confirm_authenticated_tests }}
         env:
