@@ -31,6 +31,13 @@ class ReliabilityBenchmarkTests(unittest.TestCase):
         self.assertEqual("moderate", result["confidence"])
         self.assertGreaterEqual(result["score"], 90)
 
+    def test_single_sample_does_not_claim_repeatability(self):
+        item = {"provider": {"id": "p", "name": "Provider"},
+                "model": {"id": "m", "name": "Model", "model": "m", "accessType": "free_tier"}}
+        result = bench.summarize(item, [{"ok": True, "latency_ms": 100, "integrity": True, "error_class": None}])
+        self.assertEqual(0, result["scoreBreakdown"]["stability"])
+        self.assertEqual("low", result["confidence"])
+
     def test_failures_reduce_availability(self):
         item = {"provider": {"id": "p", "name": "Provider"},
                 "model": {"id": "m", "name": "Model", "model": "m", "accessType": "free_tier"}}
