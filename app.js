@@ -35,13 +35,22 @@ function selectedModel(){return allModels()[Number($("configModel").value)||0]}
 function generateConfig(){
  const item=selectedModel();if(!item)return;const p=item.provider,m=item,key=$("keyPlaceholder").value||"YOUR_API_KEY",tool=$("tool").value;let out="",note="";
  const env=`${p.id.toUpperCase().replace(/-/g,"_")}_API_KEY`;
- if(m.apiStyle==="google"){
+ if(m.apiStyle==="google" && tool==="Cline"){
+ out=`Cline → Settings → API Provider → Google Gemini
+
+API Provider: Google Gemini
+Gemini API Key: ${key}
+Model: ${m.model}
+
+Open Cline settings, select Google Gemini, enter your Google AI Studio API key, and select the model from the Model dropdown.`;
+ note="Native Cline Google Gemini setup. No custom base URL is required. If this model is not available in your Cline model dropdown, choose a model currently supported by Cline. Official guide: https://docs.cline.bot/provider-config/google-gemini";
+}else if(m.apiStyle==="google"){
  out=`# Google Gemini REST API (not OpenAI-compatible)
 curl "https://generativelanguage.googleapis.com/v1beta/models/${m.model}:generateContent" \\
   -H "x-goog-api-key: ${key}" \\
   -H "Content-Type: application/json" \\
   -d '{"contents":[{"parts":[{"text":"Hello!"}]}]}'`;
- note="Direct Google Gemini REST API example. This is not a Cursor, Aider or other OpenAI-compatible provider configuration. Use Google's official SDK or Gemini integration for your coding tool."
+ note="Direct Google Gemini REST API test. This is not an importable configuration for the selected coding tool. Choose Cline to see its native Google Gemini setup.";
 }else if(tool==="Cursor"){out=`// Cursor → Settings → Models → OpenAI API key / Override OpenAI Base URL\n{\n  "provider": "openai",\n  "baseURL": "${p.baseUrl}",\n  "apiKey": "${key}",\n  "model": "${m.model}"\n}`;note="Cursor UI labels and custom-provider support vary by release. Enter these values in the model settings; this is a reference snippet, not a guaranteed import file."}
  else if(tool==="Claude Code"){out=`# Anthropic-compatible providers only. This endpoint is OpenAI-style;\n# use a compatible gateway/adapter or choose a provider with Anthropic Messages API.\nexport ANTHROPIC_BASE_URL="${p.baseUrl}"\nexport ANTHROPIC_API_KEY="${key}"\n# Model: ${m.model}`;note="Claude Code expects Anthropic Messages API semantics. Do not assume an OpenAI-compatible endpoint works by changing the URL."}
  else if(tool==="Codex"){out=`# Codex config.toml (custom provider support depends on installed Codex version)\n[model_providers.custom]\nname = "${p.name}"\nbase_url = "${p.baseUrl}"\nenv_key = "${env}"\nwire_api = "chat"\n\n[model]\nmodel = "${m.model}"\nmodel_provider = "custom"\n\n# Set ${env} in your shell to: ${key}`;note="Codex provider schema evolves; verify the current Codex config reference before using."}
