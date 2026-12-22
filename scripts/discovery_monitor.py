@@ -122,6 +122,10 @@ def normalize(source, record):
         item.update(access_classification="unverified",
                     verification_status="live_router_model_listing",
                     warning="The router lists this model for hosted inference; this does not establish a free tier or direct access from the underlying provider.")
+    elif kind == "provider_pricing_quota":
+        item.update(access_classification="unverified",
+                    verification_status="official_structured_metrics_candidate",
+                    warning="Structured provider metrics changed; confirm scope, eligibility, units, billing conditions, and effective dates before updating the directory.")
     elif kind == "model_catalog":
         item.update(access_classification="unverified", verification_status="catalogue_candidate",
                     warning="Catalogue pricing requires complete pricing and eligibility review.")
@@ -168,9 +172,26 @@ def fetch_openrouter():
     return payload["data"]
 
 def changed_fields(previous, current):
-    """Return field names whose values differ between two model snapshots."""
+    """Return field names whose values differ between two structured snapshots."""
     keys = sorted(set(previous or {}) | set(current or {}))
     return [key for key in keys if (previous or {}).get(key) != (current or {}).get(key)]
+
+
+def metric_change_categories(fields):
+    """Group structured changes without guessing their commercial meaning."""
+    categories = {
+        "pricing": {"pricing", "price", "input_price", "output_price", "prompt_price",
+                    "completion_price", "input_cost", "output_cost"},
+        "free_access": {"free", "is_free", "free_tier", "free_access", "access_type",
+                        "access_classification", "eligibility"},
+        "quota": {"quota", "free_quota", "limits", "rate_limit", "rate_limits",
+                  "requests_per_minute", "requests_per_day", "tokens_per_minute",
+                  "tokens_per_day", "daily_limit", "monthly_limit"},
+        "reset_policy": {"reset", "reset_period", "quota_reset", "reset_time",
+                         "reset_timezone", "expires_at", "trial_expiry"},
+    }
+    changed = set(fields)
+    return sorted(name for name, keys in categories.items() if changed & keys)
 
 
 def create_issue(token, repository, title, body):
@@ -202,11 +223,28 @@ def main():
                 key = source["id"] + ":" + str(identity or fingerprint(item))
                 current = fingerprint(item)
                 previous = state.setdefault("records", {}).get(key)
+                previous_snapshot = state.setdefault("snapshots", {}).get(key)
                 if previous != current:
                     if not is_first_baseline(source, state, previous):
                         item["change_type"] = "new" if previous is None else "changed"
+                        if previous_snapshot is not None and source.get("kind") in (
+                            "model_catalog", "provider_pricing_quota"
+                        ):
+                            fields = changed_fields(previous_snapshot, item)
+                            categories = metric_change_categories(fields)
+                            item["previous"] = previous_snapshot
+                            item["current"] = dict(item)
+                            item["changed_fields"] = fields
+                            item["changed_categories"] = categories
+                            item["verification_status"] = "structured_metrics_changed"
+                            item["warning"] = (
+                                "A structured source changed. This is a review signal only; "
+                                "confirm price units, billing scope, free eligibility, quota "
+                                "period, reset timezone, and effective date with official terms."
+                            )
                         findings.append(item)
                 state["records"][key] = current
+                state.setdefault("snapshots", {})[key] = item
             state.setdefault("baselined_sources", [])
             state["baselined_sources"] = sorted(
                 set(state["baselined_sources"]) | {source["id"]}
@@ -324,6 +362,8 @@ def main():
         "- [ ] Confirm whether it exposes a callable hosted inference API.",
         "- [ ] Verify official API documentation, endpoint, authentication and compatibility.",
         "- [ ] Verify full pricing, quotas, eligibility, card requirements and trial expiry.",
+        "- [ ] For structured metric changes, compare previous/current values and confirm units, currency, billing scope, reset period/timezone, and effective date.",
+        "- [ ] Treat missing fields or absent models as unconfirmed until retirement, rename, or temporary outage is ruled out.",
         "- [ ] Distinguish open weights and registry listings from hosted inference.",
         "- [ ] Update providers.json only after evidence review.",
     ])
