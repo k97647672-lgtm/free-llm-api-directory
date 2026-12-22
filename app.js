@@ -47,7 +47,8 @@ async function loadReliabilityBenchmarks(){
  try{
   const response=await fetch("benchmarks/latest.json",{cache:"no-store"});
   if(!response.ok)throw new Error("Benchmark snapshot unavailable");
-  const data=await response.json(),rows=Array.isArray(data.results)?data.results:[];\n  state.benchmarks=rows;
+  const data=await response.json(),rows=Array.isArray(data.results)?data.results:[];
+  state.benchmarks=rows;
   if(state.data)renderRecommendations();
   let history={runs:[]};
   try{const hr=await fetch("benchmarks/history.json",{cache:"no-store"});if(hr.ok)history=await hr.json()}catch(_){}
