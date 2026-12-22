@@ -1,0 +1,35 @@
+name: Provider catalogue validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "providers.json"
+      - "scripts/validate_providers.py"
+      - "tests/test_provider_registry.py"
+      - ".github/workflows/provider-data-validation.yml"
+  pull_request:
+    paths:
+      - "providers.json"
+      - "scripts/validate_providers.py"
+      - "tests/test_provider_registry.py"
+      - ".github/workflows/provider-data-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-provider-catalogue:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate provider catalogue
+        run: python scripts/validate_providers.py
+      - name: Run provider catalogue tests
+        run: python -m unittest discover -s tests -p "test_provider_registry.py" -v
