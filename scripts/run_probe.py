@@ -22,6 +22,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def make_signature(secret: str, timestamp: str, body: bytes) -> str:
+    return hmac.new(secret.encode("utf-8"), timestamp.encode("ascii") + b"\n" + body, hashlib.sha256).hexdigest()
+
 def signed_upload(report: dict) -> dict:
     endpoint = os.environ.get("PROBE_INGEST_URL", "").strip()
     secret = os.environ.get("PROBE_REPORT_HMAC_SECRET", "")
@@ -32,7 +35,7 @@ def signed_upload(report: dict) -> dict:
         raise SystemExit("PROBE_REPORT_HMAC_SECRET must contain at least 32 characters.")
     body = json.dumps(report, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     timestamp = str(int(time.time()))
-    signature = hmac.new(secret.encode("utf-8"), timestamp.encode() + b"\n" + body, hashlib.sha256).hexdigest()
+    signature = make_signature(secret, timestamp, body)
     request = urllib.request.Request(
         endpoint,
         data=body,
