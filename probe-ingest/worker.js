@@ -115,7 +115,7 @@ export default {
     if (!validId(probeId)) return json({ error: "Invalid probe identity" }, 400);
     let keyMap;
     try { keyMap = JSON.parse(env.PROBE_REPORT_HMAC_KEYS); } catch { return json({ error: "Probe key registry is invalid" }, 503); }
-    const probeSecret = keyMap && keyMap[probeId];
+    const probeSecret = keyMap && Object.hasOwn(keyMap, probeId) ? keyMap[probeId] : undefined;
     if (typeof probeSecret !== "string" || probeSecret.length < 32) return json({ error: "Probe is not authorized" }, 401);
     if (!await verifySignature(probeSecret, timestamp, body, signature)) return json({ error: "Signature verification failed" }, 401);
     let sanitized;
