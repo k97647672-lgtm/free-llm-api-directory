@@ -29,20 +29,27 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Validate Worker syntax
-        run: node --check probe-ingest/worker.js
+      - name: Validate Worker syntax and behavior
+        run: |
+          node --check probe-ingest/worker.js
+          node --test probe-ingest/test_worker.mjs
       - name: Install Wrangler
         run: npm install --global wrangler@4
-      - name: Install ingestion signing secret
+      - name: Install per-probe HMAC key registry
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          PROBE_REPORT_HMAC_SECRET: ${{ secrets.PROBE_REPORT_HMAC_SECRET }}
+          PROBE_REPORT_HMAC_KEYS: ${{ secrets.PROBE_REPORT_HMAC_KEYS }}
         run: |
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
-          test "${#PROBE_REPORT_HMAC_SECRET}" -ge 32
-          printf '%s' "$PROBE_REPORT_HMAC_SECRET" | wrangler secret put PROBE_REPORT_HMAC_SECRET --config probe-ingest/wrangler.jsonc
+          python - <<'PY'
+          import json, os
+          keys = json.loads(os.environ["PROBE_REPORT_HMAC_KEYS"])
+          assert isinstance(keys, dict) and keys
+          assert all(isinstance(k, str) and isinstance(v, str) and len(v) >= 32 for k, v in keys.items())
+          PY
+          printf '%s' "$PROBE_REPORT_HMAC_KEYS" | wrangler secret put PROBE_REPORT_HMAC_KEYS --config probe-ingest/wrangler.jsonc
       - name: Install restricted GitHub storage token
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
