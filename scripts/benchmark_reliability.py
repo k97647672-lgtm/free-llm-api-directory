@@ -293,6 +293,13 @@ def persist_results(data: dict[str, Any]) -> None:
     HISTORY.write_text(json.dumps(previous, indent=2) + "\n", encoding="utf-8")
 
 
+def fair_repeats(candidate_count: int, max_calls: int, requested_repeats: int) -> int:
+    if candidate_count < 1:
+        return 0
+    per_model_budget = max_calls // candidate_count
+    return min(requested_repeats, per_model_budget // len(TASKS))
+
+
 def run() -> dict[str, Any]:
     if os.environ.get("BENCHMARK_ENABLED", "").lower() != "true":
         raise SystemExit("Benchmark disabled. Explicit approval is required.")
@@ -305,8 +312,7 @@ def run() -> dict[str, Any]:
     max_calls = max(1, min(int(os.environ.get("BENCHMARK_MAX_CALLS", "30")), 100))
     timeout = max(3.0, min(float(os.environ.get("BENCHMARK_TIMEOUT_SECONDS", "20")), 60.0))
     pause = max(0.0, min(float(os.environ.get("BENCHMARK_PAUSE_SECONDS", "2")), 30.0))
-    per_model_budget = max_calls // len(candidates)
-    actual_repeats = min(repeats, per_model_budget // len(TASKS))
+    actual_repeats = fair_repeats(len(candidates), max_calls, repeats)
     if actual_repeats < 1:
         raise SystemExit(
             f"Budget of {max_calls} calls is too small to test {len(candidates)} models fairly. "
