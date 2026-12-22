@@ -33,3 +33,13 @@
 .benchmark-card dl div{background:#f6f8f6;border-radius:6px;padding:9px}
 .benchmark-card dt{font-size:9px;color:var(--muted);margin-bottom:4px}
 .benchmark-card dd{font:600 12px 'DM Mono';margin:0;color:var(--ink)}
+
+/* Additive benchmark task and history details */
+.benchmark-history-wrap{margin-top:24px}
+.benchmark-history-wrap h3{font:700 15px Manrope;margin:0 0 10px}
+.benchmark-history{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
+.benchmark-history-row{display:flex;flex-direction:column;gap:4px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:11px}
+.benchmark-history-row strong{font:600 11px 'DM Mono';color:var(--ink)}
+.benchmark-history-row span,.benchmark-delta{font-size:10px;color:var(--muted)}
+.benchmark-delta{margin:0 0 8px;font-weight:600}
+.benchmark-card .recommendation-reasons{overflow-wrap:anywhere}
