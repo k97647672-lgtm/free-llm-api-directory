@@ -24,7 +24,6 @@ CATALOGUE = ROOT / "providers.json"
 OUTPUT = ROOT / "benchmarks" / "latest.json"
 HISTORY = ROOT / "benchmarks" / "history.json"
 ARCHIVE = ROOT / "benchmarks" / "history"
-ELIGIBLE_ACCESS = {"free_model", "free_tier"}
 SUITE_FILE = ROOT / "benchmarks" / "task_suites" / "default.json"
 SUPPORTED_EVALUATORS = {"exact", "number", "json"}
 
@@ -50,6 +49,11 @@ def load_task_suite(path: Path = SUITE_FILE) -> dict[str, Any]:
         not isinstance(value, (int, float)) or value < 0 for value in weights.values()
     ) or round(sum(weights.values()), 6) != 100:
         raise ValueError("Benchmark score weights must be non-negative and sum to 100")
+    eligibility = suite.get("eligibility", {})
+    for field in ("accessTypes", "apiStyles"):
+        values = eligibility.get(field)
+        if not isinstance(values, list) or not values or any(not isinstance(value, str) or not value for value in values):
+            raise ValueError("eligibility." + field + " must be a non-empty string array")
     latency_reference = suite.get("latencyReferenceMs")
     if not isinstance(latency_reference, (int, float)) or latency_reference <= 0:
         raise ValueError("latencyReferenceMs must be a positive number")
@@ -59,6 +63,8 @@ def load_task_suite(path: Path = SUITE_FILE) -> dict[str, Any]:
 
 
 SUITE = load_task_suite()
+ELIGIBLE_ACCESS = set(SUITE["eligibility"]["accessTypes"])
+SUPPORTED_API_STYLES = set(SUITE["eligibility"]["apiStyles"])
 TASKS = SUITE["tasks"]
 SCORE_WEIGHTS = SUITE["scoreWeights"]
 SUITE_VERSION = SUITE["suiteVersion"]
@@ -104,7 +110,7 @@ def eligible_models(catalogue: dict[str, Any], credentials: dict[str, dict[str, 
                 continue
             if model.get("free") is not True or model.get("accessType") not in ELIGIBLE_ACCESS:
                 continue
-            if model.get("apiStyle") not in {"openai", "google"}:
+            if model.get("apiStyle") not in SUPPORTED_API_STYLES:
                 continue
             if provider.get("apiKeyRequired") is not False and not auth.get("api_key"):
                 continue
