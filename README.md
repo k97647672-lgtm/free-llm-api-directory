@@ -104,3 +104,8 @@ Kilo AI Gateway provides selected free model variants through an OpenAI-compatib
 ## Alibaba Cloud Model Studio new-user trial
 
 The catalogue lists Qwen 3.8 Flash as a temporary new-user trial option in the Singapore region only. The official pricing table lists a 1,000,000-token free quota for this model, valid for 90 days from the applicable activation, model release, or approval date. This is not recurring free access. Important: after the quota is exhausted or expires, usage can switch automatically to pay-as-you-go. Enable **Free Quota Only** in the Model Studio console before making calls if you want the service to stop at the quota boundary instead of incurring overage charges. API keys and endpoints are region-specific; use a Singapore-region key with the Singapore endpoint. Check the current quota in the console before use.
+
+
+### OpenRouter live model verification
+
+OpenRouter's free-model catalogue is dynamic. The directory uses `openrouter/free` for automatic selection and records the standard free-variant limits as 20 requests/minute and 50 requests/day; the daily limit rises to 1,000 after purchasing $10 in credits, and failed requests count toward the daily cap. The model list can change, so verify current pricing and availability in OpenRouter's [free-model collection](https://openrouter.ai/collections/free-models/) and [live model API](https://openrouter.ai/api/v1/models) before relying on a specific model. The current live API lists `prime-intellect/intellect-4:free` with zero input/output pricing, so it is included. The old `meta-llama/llama-3.3-70b-instruct:free` ID is retained as a legacy reference but no longer classified as free because the live API lists only the paid base model.
