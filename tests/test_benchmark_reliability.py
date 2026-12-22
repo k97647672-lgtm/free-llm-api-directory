@@ -21,31 +21,76 @@ class ReliabilityBenchmarkTests(unittest.TestCase):
         selected = bench.eligible_models(catalogue, {"p": {"api_key": "not-a-real-key"}})
         self.assertEqual(["free"], [x["model"]["id"] for x in selected])
 
-    def test_score_rewards_success_and_integrity(self):
+    def test_model_selection_can_be_narrowed_without_allowlist(self):
+        catalogue = {"providers": [{"id": "p", "name": "P", "apiKeyRequired": True, "models": [
+            {"id": "m1", "model": "model-one", "free": True, "accessType": "free_tier", "apiStyle": "openai"},
+            {"id": "m2", "model": "model-two", "free": True, "accessType": "free_tier", "apiStyle": "openai"}
+        ]}]}
+        import os
+        old = os.environ.get("BENCHMARK_MODEL_IDS")
+        os.environ["BENCHMARK_MODEL_IDS"] = "m2"
+        try:
+            selected = bench.eligible_models(catalogue, {"p": {"api_key": "test"}})
+            self.assertEqual(["m2"], [x["model"]["id"] for x in selected])
+        finally:
+            if old is None:
+                os.environ.pop("BENCHMARK_MODEL_IDS", None)
+            else:
+                os.environ["BENCHMARK_MODEL_IDS"] = old
+
+    def test_deterministic_task_evaluators(self):
+        self.assertTrue(bench.evaluate_task(bench.TASKS[0], "BENCHMARK_OK"))
+        self.assertFalse(bench.evaluate_task(bench.TASKS[0], "BENCHMARK_NOT_OK"))
+        self.assertTrue(bench.evaluate_task(bench.TASKS[1], "437"))
+        self.assertFalse(bench.evaluate_task(bench.TASKS[1], "438"))
+        self.assertTrue(bench.evaluate_task(bench.TASKS[2], '{"status":"ok","count":3}'))
+        self.assertFalse(bench.evaluate_task(bench.TASKS[2], 'Here is JSON: {"status":"ok","count":3}'))
+
+    def test_score_includes_task_quality_and_protocol_integrity(self):
         item = {"provider": {"id": "p", "name": "Provider"},
                 "model": {"id": "m", "name": "Model", "model": "m", "accessType": "free_tier"}}
-        samples = [{"ok": True, "latency_ms": 100, "integrity": True, "error_class": None} for _ in range(5)]
+        samples = []
+        for task in bench.TASKS:
+            for latency in (100, 110, 105, 102, 108):
+                samples.append({"task_id": task["id"], "ok": True, "protocol_ok": True,
+                                "task_pass": True, "latency_ms": latency, "error_class": None})
         result = bench.summarize(item, samples)
         self.assertEqual(100.0, result["availabilityPct"])
-        self.assertEqual(100.0, result["integrityPct"])
-        self.assertEqual("moderate", result["confidence"])
-        self.assertGreaterEqual(result["score"], 90)
+        self.assertEqual(100.0, result["protocolIntegrityPct"])
+        self.assertEqual(100.0, result["taskPassPct"])
+        self.assertEqual("higher", result["confidence"])
+        self.assertEqual(100, sum(bench.SCORE_WEIGHTS.values()))
+        self.assertEqual(100.0, result["score"])
 
     def test_single_sample_does_not_claim_repeatability(self):
         item = {"provider": {"id": "p", "name": "Provider"},
                 "model": {"id": "m", "name": "Model", "model": "m", "accessType": "free_tier"}}
-        result = bench.summarize(item, [{"ok": True, "latency_ms": 100, "integrity": True, "error_class": None}])
+        sample = {"task_id": bench.TASKS[0]["id"], "ok": True, "protocol_ok": True,
+                  "task_pass": True, "latency_ms": 100, "error_class": None}
+        result = bench.summarize(item, [sample])
         self.assertEqual(0, result["scoreBreakdown"]["stability"])
         self.assertEqual("low", result["confidence"])
 
-    def test_failures_reduce_availability(self):
+    def test_failures_reduce_availability_and_are_classified(self):
         item = {"provider": {"id": "p", "name": "Provider"},
                 "model": {"id": "m", "name": "Model", "model": "m", "accessType": "free_tier"}}
-        samples = [{"ok": False, "latency_ms": 100, "integrity": False, "error_class": "timeout"},
-                   {"ok": True, "latency_ms": 100, "integrity": True, "error_class": None}]
+        samples = [
+            {"task_id": bench.TASKS[0]["id"], "ok": False, "protocol_ok": False,
+             "task_pass": False, "latency_ms": 100, "error_class": "timeout"},
+            {"task_id": bench.TASKS[0]["id"], "ok": True, "protocol_ok": True,
+             "task_pass": True, "latency_ms": 100, "error_class": None}
+        ]
         result = bench.summarize(item, samples)
         self.assertEqual(50.0, result["availabilityPct"])
         self.assertIn("timeout", result["errorClasses"])
+
+    def test_history_entry_never_contains_response_text_or_credentials(self):
+        report = {"runId": "test", "generatedAt": "2026-01-01T00:00:00+00:00",
+                  "runMode": "test", "results": [{"providerId": "p", "modelId": "m",
+                  "score": 90, "response": "private response", "api_key": "secret"}]}
+        entry = bench.build_history_entry(report)
+        self.assertNotIn("response", str(entry))
+        self.assertNotIn("secret", str(entry))
 
 
 if __name__ == "__main__":
