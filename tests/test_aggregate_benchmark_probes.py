@@ -11,7 +11,7 @@ aggregate_documents = aggregator.aggregate_documents
 
 def report(run_id, probe_id, region, score=90):
     return {
-        "runId": run_id,
+        "schemaVersion": 2,\n        "runId": run_id,
         "method": {
             "suiteVersion": 2,
             "probe": {
