@@ -139,6 +139,36 @@ class ReliabilityBenchmarkTests(unittest.TestCase):
         self.assertNotIn("response", str(entry))
         self.assertNotIn("secret", str(entry))
 
+    def test_task_suite_is_loaded_from_versioned_data_file(self):
+        suite = bench.load_task_suite()
+        self.assertEqual(2, suite["suiteVersion"])
+        self.assertGreaterEqual(len(suite["tasks"]), 5)
+        self.assertEqual(len(suite["tasks"]), len({task["id"] for task in suite["tasks"]}))
+        self.assertEqual(100, sum(suite["scoreWeights"].values()))
+
+    def test_task_suite_rejects_duplicate_ids_and_invalid_weights(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        suite = {"suiteVersion": 1, "latencyReferenceMs": 1000,
+                 "scoreWeights": {"quality": 100},
+                 "tasks": [{"id": "same", "prompt": "x", "kind": "exact", "expected": "x"},
+                           {"id": "same", "prompt": "y", "kind": "exact", "expected": "y"}]}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "suite.json"
+            path.write_text(json.dumps(suite), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                bench.load_task_suite(path)
+            suite["tasks"].pop()
+            suite["scoreWeights"] = {"quality": 99}
+            path.write_text(json.dumps(suite), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                bench.load_task_suite(path)
+
+    def test_json_evaluator_accepts_arrays_and_objects(self):
+        self.assertTrue(bench.evaluate_task({"kind": "json", "expected": ["a", "b"]}, '["a","b"]'))
+        self.assertFalse(bench.evaluate_task({"kind": "json", "expected": ["a", "b"]}, '["a"]'))
+
 
 if __name__ == "__main__":
     unittest.main()
