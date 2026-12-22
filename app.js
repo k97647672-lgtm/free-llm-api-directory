@@ -82,6 +82,40 @@ async function loadReliabilityBenchmarks(){
   results.innerHTML='<div class="empty">Benchmark results are currently unavailable. The provider directory and workload-fit recommendations remain available.</div>';
  }
 }
+let searchSuggestions=[],activeSearchSuggestion=-1;
+function hideSearchSuggestions(){
+ const box=$("searchSuggestions"),input=$("search");
+ if(!box)return;box.hidden=true;box.innerHTML="";input.setAttribute("aria-expanded","false");input.removeAttribute("aria-activedescendant");activeSearchSuggestion=-1;
+}
+function updateSearchSuggestions(){
+ const input=$("search"),box=$("searchSuggestions"),q=input.value.trim().toLocaleLowerCase();
+ activeSearchSuggestion=-1;
+ if(!q||!state.data){hideSearchSuggestions();return}
+ const items=[];
+ state.data.providers.forEach(p=>{
+  if(p.name.toLocaleLowerCase().includes(q))items.push({label:p.name,detail:"Provider",query:p.name});
+  p.models.forEach(m=>{
+   const label=m.name||m.model||m.id;
+   if([label,m.model,m.id].filter(Boolean).some(v=>String(v).toLocaleLowerCase().includes(q)))
+    items.push({label,detail:p.name,query:label});
+  });
+ });
+ const seen=new Set();
+ searchSuggestions=items.filter(x=>{const k=x.label.toLocaleLowerCase()+"|"+x.detail.toLocaleLowerCase();if(seen.has(k))return false;seen.add(k);return true})
+  .sort((a,b)=>a.label.localeCompare(b.label,undefined,{sensitivity:"base"})||a.detail.localeCompare(b.detail,undefined,{sensitivity:"base"})).slice(0,10);
+ box.innerHTML=searchSuggestions.length?searchSuggestions.map((x,i)=>'<button type="button" class="search-suggestion" role="option" id="searchSuggestion-'+i+'" aria-selected="false" data-suggestion-index="'+i+'"><span class="search-suggestion-main">'+escapeHtml(x.label)+'</span><span class="search-suggestion-type">'+escapeHtml(x.detail)+'</span></button>').join(""):'<div class="search-suggestion-empty">No matching providers or models. Try another name or model ID.</div>';
+ box.hidden=false;input.setAttribute("aria-expanded","true");
+}
+function chooseSearchSuggestion(index){
+ const item=searchSuggestions[index];if(!item)return;
+ $("search").value=item.query;hideSearchSuggestions();render();
+ $("directory").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function moveSearchSelection(delta){
+ if(!searchSuggestions.length)return;
+ activeSearchSuggestion=(activeSearchSuggestion+delta+searchSuggestions.length)%searchSuggestions.length;
+ document.querySelectorAll(".search-suggestion").forEach((el,i)=>{el.setAttribute("aria-selected",String(i===activeSearchSuggestion));if(i===activeSearchSuggestion){$("search").setAttribute("aria-activedescendant",el.id);el.scrollIntoView({block:"nearest"})}});
+}
 function render(){
  const q=$("search").value.toLowerCase(),card=$("cardFilter").value,mod=$("modalityFilter").value,strict=$("strictFree").checked;
  const providers=state.data.providers.filter(p=>{
@@ -149,7 +183,13 @@ document.querySelectorAll("[data-copy]").forEach(b=>b.addEventListener("click",(
 $("copyConfig").addEventListener("click",()=>copyText($("configOutput").textContent,$("copyConfig")));
 function copyText(txt,btn){navigator.clipboard?.writeText(txt).then(()=>{let old=btn.textContent;btn.textContent="Copied ✓";setTimeout(()=>btn.textContent=old,1400)}).catch(()=>{btn.textContent="Select and copy"})}
 $("recommendationProfile").addEventListener("change",renderRecommendations);$("recommendationAccess").addEventListener("change",renderRecommendations);
-$("search").addEventListener("input",render);$("cardFilter").addEventListener("change",render);$("modalityFilter").addEventListener("change",render);$("strictFree").addEventListener("change",render);
+$("search").addEventListener("input",()=>{render();updateSearchSuggestions()});
+$("search").addEventListener("focus",updateSearchSuggestions);
+$("search").addEventListener("keydown",e=>{if(e.key==="ArrowDown"&& !$("searchSuggestions").hidden){e.preventDefault();moveSearchSelection(1)}else if(e.key==="ArrowUp"&& !$("searchSuggestions").hidden){e.preventDefault();moveSearchSelection(-1)}else if(e.key==="Enter"&&activeSearchSuggestion>=0){e.preventDefault();chooseSearchSuggestion(activeSearchSuggestion)}else if(e.key==="Escape")hideSearchSuggestions()});
+$("searchSuggestions").addEventListener("mousedown",e=>e.preventDefault());
+$("searchSuggestions").addEventListener("click",e=>{const option=e.target.closest("[data-suggestion-index]");if(option)chooseSearchSuggestion(Number(option.dataset.suggestionIndex))});
+document.addEventListener("click",e=>{if(!e.target.closest(".hero-search")&&!e.target.closest("#searchSuggestions"))hideSearchSuggestions()});
+$("cardFilter").addEventListener("change",render);$("modalityFilter").addEventListener("change",render);$("strictFree").addEventListener("change",render);
 $("statusFilters").addEventListener("click",e=>{let b=e.target.closest("button[data-status]");if(!b)return;state.status=b.dataset.status;document.querySelectorAll("#statusFilters button").forEach(x=>x.classList.toggle("active",x===b));render()});
 $("language").addEventListener("change",e=>{state.lang=e.target.value;applyLang()});$("menu").addEventListener("click",()=>$("nav").classList.toggle("open"));
 document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("search").focus()}});
