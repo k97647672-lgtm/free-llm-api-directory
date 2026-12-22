@@ -167,6 +167,11 @@ def fetch_openrouter():
         raise ValueError("Unexpected OpenRouter catalogue response")
     return payload["data"]
 
+def changed_fields(previous, current):
+    """Return field names whose values differ between two model snapshots."""
+    keys = sorted(set(previous or {}) | set(current or {}))
+    return [key for key in keys if (previous or {}).get(key) != (current or {}).get(key)]
+
 
 def create_issue(token, repository, title, body):
     data = json.dumps({"title": title, "body": body}).encode()
@@ -240,12 +245,34 @@ def main():
                     "warning": "Zero prompt/completion prices do not prove all API usage is free.",
                 })
             if mid in known and mid in old and current != old[mid]:
-                change = {"id": mid, "name": model.get("name") or mid, "previous": old[mid], "current": current}
+                change = {
+                    "id": mid, "name": model.get("name") or mid,
+                    "previous": old[mid], "current": current,
+                    "changed_fields": changed_fields(old[mid], current),
+                }
                 findings.append({
                     "source_id": "openrouter-model-catalog", "source_url": "https://openrouter.ai/api/v1/models",
                     "evidence_url": "https://openrouter.ai/docs/api-reference/limits", "discovery_kind": "model_change",
                     "change_type": "changed", "provider": "OpenRouter", "provider_id": "openrouter",
                     **change, "verification_status": "catalogue_change",
+                    "warning": "A live catalogue change is a review signal; it does not by itself establish a change in free-tier eligibility.",
+                })
+        current_ids = {m.get("id") for m in catalog if m.get("id")}
+        for mid in sorted(set(old) - current_ids):
+            if mid in known:
+                findings.append({
+                    "source_id": "openrouter-model-catalog",
+                    "source_url": "https://openrouter.ai/api/v1/models",
+                    "evidence_url": "https://openrouter.ai/collections/free-models",
+                    "discovery_kind": "model_removal",
+                    "change_type": "removed",
+                    "provider": "OpenRouter",
+                    "provider_id": "openrouter",
+                    "id": mid,
+                    "name": mid,
+                    "previous": old[mid],
+                    "verification_status": "missing_from_live_catalogue",
+                    "warning": "This model was present in the previous live snapshot but is absent now. Confirm whether the route was retired, renamed, or temporarily unavailable before changing the directory.",
                 })
         open_state["_pending_model_snapshots"] = {m["id"]: openrouter_snapshot(m) for m in catalog if m.get("id")}
         open_state["_pending_catalogue_model_count"] = len(catalog)
