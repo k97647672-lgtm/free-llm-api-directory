@@ -106,6 +106,17 @@ class DiscoveryMonitorTests(unittest.TestCase):
         source = {"id": "feed-b"}
         self.assertFalse(monitor.is_first_baseline(source, {"baselined_sources": []}, None))
 
+    def test_changed_fields_identifies_pricing_and_context_changes(self):
+        previous = {"name": "Model A", "context_length": 8192, "pricing": {"prompt": "0"}}
+        current = {"name": "Model A", "context_length": 16384, "pricing": {"prompt": "0.1"}}
+        self.assertEqual(monitor.changed_fields(previous, current), ["context_length", "pricing"])
+
+    def test_changed_fields_detects_added_and_removed_metadata(self):
+        self.assertEqual(
+            monitor.changed_fields({"name": "Model A"}, {"name": "Model A", "pricing": {}}),
+            ["pricing"],
+        )
+
     def test_openrouter_zero_price_requires_both_token_prices(self):
         self.assertTrue(
             float({"prompt": "0", "completion": "0"}.get("prompt")) == 0
