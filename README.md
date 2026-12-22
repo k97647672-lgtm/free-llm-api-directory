@@ -90,3 +90,7 @@ The OpenAI-compatible API base URL contains an `{account_id}` placeholder. Repla
 ## Google Gemini API free-tier setup
 
 Google AI Studio offers a recurring free tier for selected Gemini Developer API models without linking a Cloud Billing account or providing a payment method. This catalogue lists Gemini 3.8 Flash and Gemini 3.5 Flash-Lite as free-tier models. Their RPM, TPM and daily request quotas vary by project and are shown in the active project's Google AI Studio limits page; there is no single universal quota to promise. Free-tier prompts and responses may be used by Google to improve its products. The older Gemini 2.5 Flash model remains listed separately as legacy / eligibility restricted. Search grounding and other separately priced tools are not included merely because model tokens are free. Check the official pricing, rate-limit and terms pages before use.
+
+## Cohere trial API
+
+Cohere provides a free, rate-limited trial API key on account signup for testing and proof-of-concept work. It is not a recurring production-free entitlement. The catalogue includes Command A+ through Cohere's documented OpenAI-compatible endpoint. Cohere's trial limits include 20 Chat requests per minute and 1,000 API calls per month; endpoint-specific limits can differ. The public documentation does not state a universal payment-method requirement, so check the current signup flow rather than assuming one. Review Cohere's current trial and rate-limit documentation before use.
