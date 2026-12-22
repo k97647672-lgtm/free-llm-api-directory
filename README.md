@@ -119,7 +119,7 @@ The displayed fit score remains a catalogue-fit heuristic, not a measured reliab
 
 ## Measured reliability and task-quality benchmark engine
 
-The benchmark engine is deliberately separate from the provider catalogue, discovery monitor, and workload-fit recommendations. It measures observed API behavior and a small deterministic task suite; it does not silently rewrite provider data or claim a universal model-quality score.
+The benchmark engine is a separate measurement component integrated into the directory's existing discovery and maintenance workflow. Its reports feed the public reliability panel and can inform recommendation tie-breaks, but it never silently rewrites provider data or claims a universal model-quality score.
 
 ### What it measures
 
@@ -134,20 +134,21 @@ The report records HTTP availability, median and p95 latency, protocol integrity
 
 Repeatability is calculated within each task, rather than comparing latency across different prompts. A single sample per task earns no repeatability points. Confidence bands are based on sample count (low below 15 requests, moderate from 15, higher from 30); these are descriptive sample bands, not formal statistical confidence intervals.
 
-### Safe, opt-in operation
+### Integrated, quota-bounded operation
 
-- The workflow is manual-only and refuses to run from `main`. GitHub manual dispatch becomes available after the workflow is merged to the default branch; after that, select a non-main review branch containing the workflow when dispatching.
-- A human must explicitly confirm authenticated test calls in the GitHub Actions dispatch form.
-- Configure the GitHub Actions secret `BENCHMARK_CREDENTIALS` as JSON keyed by provider ID, for example:
+The daily discovery workflow also owns the reliability benchmark schedule, so the public directory and measured results are maintained in one automation path. Discovery, catalogue validation, and offline tests run without provider API credentials. Reliability API calls are a separate opt-in step and are skipped by default.
+
+- Daily discovery runs at 13:17 UTC. A bounded reliability run is scheduled weekly at 14:37 UTC on Mondays, but only when the repository Actions variable `ENABLE_SCHEDULED_BENCHMARKS` is explicitly set to `true`.
+- A manual run can execute one benchmark only when the dispatch input `confirm_authenticated_tests` is checked. Leaving it unchecked performs discovery and validation without provider API calls.
+- Live benchmarks require the GitHub Actions secret `BENCHMARK_CREDENTIALS` as JSON keyed by provider ID, for example:
   `{"groq":{"api_key":"YOUR_KEY"},"cloudflare-workers-ai":{"api_key":"YOUR_TOKEN","account_id":"YOUR_ACCOUNT_ID"}}`.
   Never put credentials in repository files, issues, workflow inputs, or browser code.
-- Only models already marked `free: true` with `free_tier` or `free_model` access are eligible. Trial, paid, developer-evaluation, and legacy entries are excluded.
-- Provider IDs and model IDs can be selected in the dispatch form. The runner divides the approved call budget fairly across selected models and refuses to run if the budget cannot cover at least one complete pass of the task suite for every selected model.
-- The workflow bounds repeats, total calls, request timeouts and pauses. Free-tier calls can still consume quota; review account billing settings before approving a run.
-- The test prompts are fixed synthetic content. Response text, API keys and raw provider error bodies are never written to reports.
-- Results are written to `benchmarks/latest.json`, a rolling 50-run `benchmarks/history.json`, and an individual archived JSON report under `benchmarks/history/`. The website shows recent runs and same-suite previous-run score differences.
-- Results are committed only to the selected non-main review branch and uploaded as a workflow artifact. Review the measurements before merging.
-- Models without measurements remain unmeasured and are not assigned guessed reliability scores.
+- The runner discovers eligible models dynamically from `providers.json` and the credentials supplied. Only models marked `free: true` with `free_tier` or `free_model` access are eligible; trial, paid, developer-evaluation, and legacy entries are excluded.
+- Each run is capped at 120 API calls, uses up to three repetitions per task, and divides the budget fairly across all eligible configured models. It refuses to run if the budget cannot cover one complete task-suite pass for every selected model.
+- Free-tier calls can still consume quota. Enable scheduled testing only after reviewing provider account limits and the configured credential set.
+- Fixed synthetic prompts are used. Response text, API keys, and raw provider error bodies are never written to reports.
+- Results update `benchmarks/latest.json`, a rolling 50-run `benchmarks/history.json`, and an individual archive under `benchmarks/history/`. The same workflow commits discovery state and benchmark reports together, allowing the public site and workload recommendations to consume the same measured data.
+- Models without recent measurements remain unmeasured and are not assigned guessed reliability scores.
 
 Supported authenticated adapters currently include OpenAI-compatible chat-completions endpoints and Google Gemini `generateContent`. New protocols must be added as explicit adapters with tests; the runner does not guess endpoint formats.
 
@@ -155,7 +156,7 @@ Supported authenticated adapters currently include OpenAI-compatible chat-comple
 
 This is an operational canary suite, not an SLA, uptime guarantee, formal cross-region benchmark, or comprehensive evaluation of reasoning, coding, multimodal performance, safety, or long-context quality. GitHub-hosted `ubuntu-latest` does not guarantee a fixed geographic region. Latency comparisons are therefore only indicative and should be repeated over consistent windows and infrastructure.
 
-The independent probe infrastructure is now implemented: signed per-probe report ingestion, a standalone host agent, suite-version-aware cross-region aggregation, stale-probe health monitoring, and site panels for regional comparisons and observed probe status. It is not yet operational until the Worker is deployed and independent hosts are provisioned with unique credentials. Region labels remain operator-declared and unverified. Longitudinal uptime still requires frequent scheduled probes and enough samples to calculate defensible availability windows. More comprehensive task-quality testing needs category-specific scoring and human-reviewed evaluation; the current canary score must not be presented as a comprehensive model ranking.
+Independent probes are an optional experimental extension, not part of the core directory or reliability workflow. The core system runs from the existing GitHub-hosted automation and does not require a separate Worker, external probe hosts, per-probe HMAC secrets, or a probe-report branch. GitHub-hosted runner location is not guaranteed, so results are not represented as verified regional measurements. More comprehensive task-quality testing needs category-specific scoring and human-reviewed evaluation; the current canary score must not be presented as a comprehensive model ranking.
 
 Benchmark results are evidence for human review. They do not automatically change `providers.json`, access classifications, discovery findings, or default model recommendations. The directory's original discovery, verification, comparison, quick-start, configuration, playground, and multilingual features remain the core product.
 
