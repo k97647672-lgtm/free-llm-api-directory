@@ -101,7 +101,7 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") return json({ status: "ok", service: "probe-ingest", storage: "isolated-github-branch" });
     if (request.method !== "POST" || url.pathname !== "/v1/reports") return json({ error: "Not found" }, 404);
-    if (!env.PROBE_REPORT_HMAC_SECRET || !env.GITHUB_TOKEN || !env.GITHUB_REPOSITORY) return json({ error: "Service is not configured" }, 503);
+    if (!env.PROBE_REPORT_HMAC_KEYS || !env.GITHUB_TOKEN || !env.GITHUB_REPOSITORY) return json({ error: "Service is not configured" }, 503);
     const length = Number(request.headers.get("content-length") || 0);
     if (length > MAX_BODY_BYTES) return json({ error: "Report too large" }, 413);
     const body = await request.text();
@@ -109,9 +109,15 @@ export default {
     const timestamp = request.headers.get("x-probe-timestamp") || "";
     const signature = request.headers.get("x-probe-signature") || "";
     if (!/^\d{10}$/.test(timestamp) || !/^[a-f0-9]{64}$/.test(signature) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return json({ error: "Invalid or expired signature metadata" }, 401);
-    if (!await verifySignature(env.PROBE_REPORT_HMAC_SECRET, timestamp, body, signature)) return json({ error: "Signature verification failed" }, 401);
     let parsed;
     try { parsed = JSON.parse(body); } catch { return json({ error: "Invalid JSON" }, 400); }
+    const probeId = parsed?.method?.probe?.id;
+    if (!validId(probeId)) return json({ error: "Invalid probe identity" }, 400);
+    let keyMap;
+    try { keyMap = JSON.parse(env.PROBE_REPORT_HMAC_KEYS); } catch { return json({ error: "Probe key registry is invalid" }, 503); }
+    const probeSecret = keyMap && keyMap[probeId];
+    if (typeof probeSecret !== "string" || probeSecret.length < 32) return json({ error: "Probe is not authorized" }, 401);
+    if (!await verifySignature(probeSecret, timestamp, body, signature)) return json({ error: "Signature verification failed" }, 401);
     let sanitized;
     try { sanitized = sanitizeReport(parsed); } catch (error) { return json({ error: error.message }, 400); }
     try {
