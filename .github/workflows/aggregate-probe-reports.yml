@@ -1,0 +1,58 @@
+name: Aggregate independent probe reports
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_aggregation:
+        description: "I approve importing sanitized reports from the isolated probe-reports branch"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  aggregate:
+    if: ${{ inputs.confirm_aggregation }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse writes to main
+        run: |
+          if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
+            echo "Run aggregation from a review branch, never main."
+            exit 1
+          fi
+      - name: Check out selected review branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Check out isolated probe reports
+        uses: actions/checkout@v4
+        with:
+          ref: probe-reports
+          path: probe-report-source
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Aggregate sanitized reports
+        run: |
+          python scripts/aggregate_benchmark_probes.py --input-dir probe-report-source/inbox --output benchmarks/probes/aggregate.json
+      - name: Upload aggregate artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: independent-probe-aggregate-${{ github.run_number }}
+          path: benchmarks/probes/aggregate.json
+          retention-days: 30
+      - name: Commit aggregate only to selected review branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add benchmarks/probes/aggregate.json
+          if git diff --cached --quiet; then
+            echo "Aggregate unchanged."
+          else
+            git commit -m "Update independent probe reliability aggregate"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
