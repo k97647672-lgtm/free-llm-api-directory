@@ -16,6 +16,14 @@ on:
         description: "Optional comma-separated catalogue model IDs or exact API model IDs"
         required: false
         type: string
+      probe_id:
+        description: "Optional operator-assigned probe identity; descriptive only"
+        required: false
+        type: string
+      probe_region:
+        description: "Optional operator-declared region label; not independently verified"
+        required: false
+        type: string
       repeats:
         description: "Repetitions of each synthetic task per model"
         required: true
@@ -26,8 +34,8 @@ on:
         description: "Maximum total API calls across selected models"
         required: true
         type: choice
-        options: ["10", "20", "30", "50", "75", "100"]
-        default: "30"
+        options: ["25", "50", "75", "100", "150", "200", "300"]
+        default: "100"
 
 permissions:
   contents: write
@@ -68,6 +76,8 @@ jobs:
           BENCHMARK_CREDENTIALS: ${{ secrets.BENCHMARK_CREDENTIALS }}
           BENCHMARK_PROVIDER_IDS: ${{ inputs.provider_ids }}
           BENCHMARK_MODEL_IDS: ${{ inputs.model_ids }}
+          BENCHMARK_PROBE_ID: ${{ inputs.probe_id }}
+          BENCHMARK_PROBE_REGION: ${{ inputs.probe_region }}
           BENCHMARK_REPEATS: ${{ inputs.repeats }}
           BENCHMARK_MAX_CALLS: ${{ inputs.max_calls }}
           BENCHMARK_TIMEOUT_SECONDS: "20"
