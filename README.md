@@ -55,3 +55,14 @@ is never automatically published to `providers.json`.
 The monitor stores source fingerprints in `monitor/state/discovery_state.json` and retains
 OpenRouter model snapshots in `monitor/state/openrouter.json`. GitHub Actions runs unit tests
 before the daily scan and commits state only after a successful scan/report cycle.
+
+### Discovery expansion and baseline behavior
+
+The source registry can contain multiple independent search feeds for serverless inference,
+model-serving platforms, and OpenAI-compatible inference APIs. These are discovery signals:
+GitHub repository metadata is never treated as proof that a project operates a production API.
+
+Sources marked `baselineOnly` suppress alerts only during their first successful scan.
+After that baseline is recorded, newly appearing records and changed records are eligible
+for GitHub Issue review. This avoids both first-run alert floods and permanently suppressing
+future discoveries.
