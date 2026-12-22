@@ -94,11 +94,11 @@ function updateSearchSuggestions(){
  const items=[],modalities=new Set();
  state.data.providers.forEach(p=>{
   const providerName=String(p.name||"");
-  if(providerName.toLocaleLowerCase().includes(q))items.push({label:providerName,detail:"Provider",query:providerName});
+  if([providerName,p.id].filter(Boolean).some(v=>String(v).toLocaleLowerCase().includes(q)))items.push({label:providerName,detail:"Provider",query:providerName});
   (Array.isArray(p.models)?p.models:[]).forEach(m=>{
    const label=String(m.name||m.model||m.id||"");
    if([label,m.model,m.id].filter(Boolean).some(v=>String(v).toLocaleLowerCase().includes(q)))
-    items.push({label,detail:providerName,query:label});
+    items.push({label,detail:providerName+(m.id?" · "+m.id:""),query:label});
    (Array.isArray(m.modalities)?m.modalities:[]).forEach(value=>{
     const modality=String(value||"");
     if(modality.toLocaleLowerCase().includes(q))modalities.add(modality);
@@ -123,7 +123,7 @@ function moveSearchSelection(delta){
  document.querySelectorAll(".search-suggestion").forEach((el,i)=>{el.setAttribute("aria-selected",String(i===activeSearchSuggestion));if(i===activeSearchSuggestion){$("search").setAttribute("aria-activedescendant",el.id);el.scrollIntoView({block:"nearest"})}});
 }
 function render(){
- const q=$("search").value.toLowerCase(),card=$("cardFilter").value,mod=$("modalityFilter").value,strict=$("strictFree").checked;
+ const q=$("search").value.trim().toLowerCase(),card=$("cardFilter").value,mod=$("modalityFilter").value,strict=$("strictFree").checked;
  const providers=state.data.providers.filter(p=>{
   const models=p.models.filter(m=>(!q||[p.name,m.name,m.model,m.id,...(Array.isArray(m.modalities)?m.modalities:[])].join(" ").toLowerCase().includes(q))&&(!mod||mod==="all"||m.modalities.some(x=>x.toLowerCase().includes(mod)))&&(!strict||["free_model","free_tier"].includes(m.accessType)));
   const statusOk=state.status==="all"||p.status===state.status||(state.status==="trial"&&p.status==="trial_not_permanent");
