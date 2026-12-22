@@ -1,6 +1,6 @@
 {
   "lastRefreshed": "2026-12-22",
-  "refreshNote": "Access classifications distinguish free model variants, recurring free tiers, developer evaluation access, legacy eligibility and temporary trials. Always verify current provider terms and quotas. Cloudflare Workers AI's free access is a shared 10,000-Neuron daily allocation; model-specific paid-only restrictions are called out. Google AI Studio's recurring free tier now includes selected current Gemini models; older Gemini 2.5 access remains separately marked as legacy-restricted. Cohere trial API access added separately from recurring free tiers; trial keys are limited to evaluation use. Kilo AI Gateway added as a free-model router; its documented free model variants support anonymous access, with shared account/IP rate limits and no published fixed quota. Alibaba Cloud Model Studio added as a Singapore-only new-user trial quota; its 90-day expiry and pay-as-you-go overage risk are explicitly disclosed.",
+  "refreshNote": "Access classifications distinguish free model variants, recurring free tiers, developer evaluation access, legacy eligibility and temporary trials. Always verify current provider terms and quotas. Cloudflare Workers AI's free access is a shared 10,000-Neuron daily allocation; model-specific paid-only restrictions are called out. Google AI Studio's recurring free tier now includes selected current Gemini models; older Gemini 2.5 access remains separately marked as legacy-restricted. Cohere trial API access added separately from recurring free tiers; trial keys are limited to evaluation use. Kilo AI Gateway added as a free-model router; its documented free model variants support anonymous access, with shared account/IP rate limits and no published fixed quota. Alibaba Cloud Model Studio added as a Singapore-only new-user trial quota; its 90-day expiry and pay-as-you-go overage risk are explicitly disclosed. OpenRouter model listings refreshed against its official live model API; stale Llama 3.3 free variant marked legacy and current INTELLECT-4 free variant added.",
   "providers": [
     {
       "id": "google-ai-studio",
@@ -112,7 +112,7 @@
           "id": "openrouter/free",
           "name": "Free Models Router",
           "context": "Up to 200,000 tokens (depends on routed model)",
-          "limits": "Standard free-account cap: 20 RPM / 50 requests per day. Higher daily limits may apply after purchasing credits; model availability varies.",
+          "limits": "Dynamic free-model router. Standard free variants: 20 requests/minute and 50 requests/day; daily cap rises to 1,000 after purchasing $10 in credits. Failed requests count toward the daily cap. Selected model and availability may change per request.",
           "modalities": [
             "text",
             "image input (model-dependent)",
@@ -129,23 +129,40 @@
           "id": "meta-llama/llama-3.3-70b-instruct:free",
           "name": "Llama 3.3 70B Instruct (free variant)",
           "context": "Provider/model dependent; check model card",
-          "limits": "Standard free-account cap: 20 RPM / 50 requests per day. Higher daily limits may apply after purchasing credits; model availability varies.",
+          "limits": "Retained for reference only. The current official OpenRouter model catalogue lists the base model as paid and does not list this :free variant; do not assume this model ID is currently free.",
           "modalities": [
             "text"
           ],
           "baseUrl": "https://openrouter.ai/api/v1",
           "model": "meta-llama/llama-3.3-70b-instruct:free",
           "apiStyle": "openai",
+          "free": false,
+          "accessType": "legacy_restricted",
+          "accessLabel": "Legacy listing · current free variant not confirmed"
+        },
+        {
+          "id": "prime-intellect/intellect-4-free",
+          "name": "INTELLECT-4 (free variant)",
+          "context": "1,048,576 tokens",
+          "limits": "Free variant limit: 20 requests/minute and 50 requests/day on standard free access. Daily cap rises to 1,000 after purchasing $10 in credits; failed requests count toward the daily cap. Availability can change.",
+          "modalities": [
+            "text",
+            "tools"
+          ],
+          "baseUrl": "https://openrouter.ai/api/v1",
+          "model": "prime-intellect/intellect-4:free",
+          "apiStyle": "openai",
           "free": true,
           "accessType": "free_model",
           "accessLabel": "Free model · $0/token"
         }
       ],
-      "notes": "Free variants have no model charge, but are subject to account-level request caps and changing model availability. Purchasing credits can increase daily limits.",
+      "notes": "OpenRouter provides an OpenAI-compatible API and a dynamic openrouter/free router. Free variants have $0 model pricing but require an OpenRouter account/API key and are rate limited. Current documented standard free-variant limits are 20 RPM and 50 requests/day; purchasing $10 in credits raises the daily limit to 1,000. Failed attempts count toward the daily cap. The free-model catalogue changes over time. The Llama 3.3 70B :free listing is retained as a legacy reference but is no longer marked free because the current official model catalogue lists only the paid base model. INTELLECT-4 :free is currently present in the official model API with zero prompt and completion pricing.",
       "sources": [
         "https://openrouter.ai/collections/free-models",
         "https://openrouter.ai/docs/faq",
-        "https://openrouter.ai/docs/api-reference/limits"
+        "https://openrouter.ai/docs/api-reference/limits",
+        "https://openrouter.ai/api/v1/models"
       ]
     },
     {
