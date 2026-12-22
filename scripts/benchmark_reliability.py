@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Opt-in, bounded reliability benchmarks for eligible hosted API models.
+"""Opt-in, bounded synthetic reliability and task-quality benchmarks.
 
-No credentials or response text are written to results. Only models classified
-as recurring/free model access are eligible. The runner is disabled unless
-BENCHMARK_ENABLED=true and credentials are supplied through an environment
-variable (never a repository file).
+Credentials and response text stay in memory and are never written to reports.
+Only recurring-free models with explicit credentials are eligible. No live calls
+are made unless BENCHMARK_ENABLED=true is set by the manually approved workflow.
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import statistics
 import time
 import urllib.error
@@ -21,13 +21,29 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 CATALOGUE = ROOT / "providers.json"
 OUTPUT = ROOT / "benchmarks" / "latest.json"
-SYNTHETIC_PROMPT = 'Reply with exactly this text and nothing else: BENCHMARK_OK'
-MARKER = "BENCHMARK_OK"
+HISTORY = ROOT / "benchmarks" / "history.json"
+ARCHIVE = ROOT / "benchmarks" / "history"
 ELIGIBLE_ACCESS = {"free_model", "free_tier"}
+TASKS = [
+    {"id": "exact_marker", "prompt": "Reply with exactly this text and nothing else: BENCHMARK_OK",
+     "kind": "exact", "expected": "BENCHMARK_OK"},
+    {"id": "arithmetic", "prompt": "What is 19 multiplied by 23? Reply with only the number.",
+     "kind": "number", "expected": 437},
+    {"id": "json_structure", "prompt": 'Return only a JSON object with exactly these values: {"status":"ok","count":3}.',
+     "kind": "json", "expected": {"status": "ok", "count": 3}},
+]
+SCORE_WEIGHTS = {
+    "availability": 35, "latency": 20, "stability": 15,
+    "protocolIntegrity": 10, "taskQuality": 20,
+}
 
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def run_id() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
 
 def load_credentials() -> dict[str, dict[str, str]]:
@@ -48,13 +64,16 @@ def load_credentials() -> dict[str, dict[str, str]]:
 
 
 def eligible_models(catalogue: dict[str, Any], credentials: dict[str, dict[str, str]]) -> list[dict[str, Any]]:
-    selected = {x.strip() for x in os.environ.get("BENCHMARK_PROVIDER_IDS", "").split(",") if x.strip()}
+    selected_providers = {x.strip() for x in os.environ.get("BENCHMARK_PROVIDER_IDS", "").split(",") if x.strip()}
+    selected_models = {x.strip() for x in os.environ.get("BENCHMARK_MODEL_IDS", "").split(",") if x.strip()}
     models = []
     for provider in catalogue.get("providers", []):
-        if selected and provider.get("id") not in selected:
+        if selected_providers and provider.get("id") not in selected_providers:
             continue
         auth = credentials.get(provider.get("id", ""), {})
         for model in provider.get("models", []):
+            if selected_models and model.get("id") not in selected_models and model.get("model") not in selected_models:
+                continue
             if model.get("free") is not True or model.get("accessType") not in ELIGIBLE_ACCESS:
                 continue
             if model.get("apiStyle") not in {"openai", "google"}:
@@ -67,7 +86,42 @@ def eligible_models(catalogue: dict[str, Any], credentials: dict[str, dict[str, 
     return models
 
 
-def request_once(item: dict[str, Any], timeout: float) -> dict[str, Any]:
+def extract_text(parsed: dict[str, Any], style: str) -> str:
+    if style == "google":
+        candidates = parsed.get("candidates") or []
+        parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+        return " ".join(str(part.get("text", "")) for part in parts if isinstance(part, dict))
+    choices = parsed.get("choices") or []
+    message = choices[0].get("message", {}) if choices else {}
+    value = message.get("content", "")
+    if isinstance(value, list):
+        return " ".join(str(part.get("text", "")) for part in value if isinstance(part, dict))
+    return str(value or "")
+
+
+def evaluate_task(task: dict[str, Any], answer: str) -> bool:
+    value = answer.strip()
+    if task["kind"] == "exact":
+        return value.strip("`").strip() == task["expected"]
+    if task["kind"] == "number":
+        match = re.search(r"(?<![\\w.])-?\\d+(?:\\.\\d+)?", value.replace(",", ""))
+        if not match:
+            return False
+        try:
+            return float(match.group()) == float(task["expected"])
+        except ValueError:
+            return False
+    if task["kind"] == "json":
+        # Accept a plain JSON object only; no code fences or surrounding prose.
+        try:
+            parsed = json.loads(value)
+        except json.JSONDecodeError:
+            return False
+        return isinstance(parsed, dict) and parsed == task["expected"]
+    return False
+
+
+def request_once(item: dict[str, Any], task: dict[str, Any], timeout: float) -> dict[str, Any]:
     provider, model, auth = item["provider"], item["model"], item["auth"]
     base = str(model.get("baseUrl") or provider.get("baseUrl") or "").rstrip("/")
     if provider.get("accountIdRequired"):
@@ -76,52 +130,48 @@ def request_once(item: dict[str, Any], timeout: float) -> dict[str, Any]:
     style = model.get("apiStyle")
     if style == "google":
         url = f"{base}/models/{model['model']}:generateContent"
-        payload = {"contents": [{"parts": [{"text": SYNTHETIC_PROMPT}]}],
-                   "generationConfig": {"temperature": 0, "maxOutputTokens": 32}}
+        payload = {"contents": [{"parts": [{"text": task["prompt"]}]}],
+                   "generationConfig": {"temperature": 0, "maxOutputTokens": 96}}
         headers = {"Content-Type": "application/json"}
         if api_key:
             headers["x-goog-api-key"] = api_key
     else:
         url = base + "/chat/completions"
         payload = {"model": model["model"],
-                   "messages": [{"role": "user", "content": SYNTHETIC_PROMPT}],
-                   "temperature": 0, "max_tokens": 32}
+                   "messages": [{"role": "user", "content": task["prompt"]}],
+                   "temperature": 0, "max_tokens": 96}
         headers = {"Content-Type": "application/json"}
         if api_key:
             headers["Authorization"] = "Bearer " + api_key
-    body = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
+                                 headers=headers, method="POST")
     started = time.perf_counter()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as response:
             raw = response.read(1_000_000)
             elapsed = (time.perf_counter() - started) * 1000
             parsed = json.loads(raw.decode("utf-8"))
-            if style == "google":
-                parts = parsed.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-                text = " ".join(str(p.get("text", "")) for p in parts)
-            else:
-                text = parsed.get("choices", [{}])[0].get("message", {}).get("content", "")
-                if isinstance(text, list):
-                    text = " ".join(str(p.get("text", "")) for p in text if isinstance(p, dict))
-            return {"ok": 200 <= response.status < 300, "latency_ms": round(elapsed, 2),
-                    "integrity": MARKER in str(text), "http_status": response.status,
-                    "error_class": None, "response_chars": len(str(text))}
+            answer = extract_text(parsed, style)
+            protocol_ok = bool(answer.strip())
+            return {"task_id": task["id"], "ok": 200 <= response.status < 300,
+                    "protocol_ok": protocol_ok,
+                    "task_pass": evaluate_task(task, answer) if protocol_ok else False,
+                    "latency_ms": round(elapsed, 2), "http_status": response.status,
+                    "error_class": None if protocol_ok else "empty_or_malformed_response"}
     except urllib.error.HTTPError as exc:
         elapsed = (time.perf_counter() - started) * 1000
-        # Never persist response bodies: provider errors can echo sensitive metadata.
-        return {"ok": False, "latency_ms": round(elapsed, 2), "integrity": False,
-                "http_status": exc.code, "error_class": "http_error", "response_chars": 0}
+        return {"task_id": task["id"], "ok": False, "protocol_ok": False, "task_pass": False,
+                "latency_ms": round(elapsed, 2), "http_status": exc.code, "error_class": "http_error"}
     except (TimeoutError, urllib.error.URLError) as exc:
         elapsed = (time.perf_counter() - started) * 1000
         reason = getattr(exc, "reason", exc)
         kind = "timeout" if isinstance(reason, TimeoutError) or "timed out" in str(reason).lower() else "network_error"
-        return {"ok": False, "latency_ms": round(elapsed, 2), "integrity": False,
-                "http_status": None, "error_class": kind, "response_chars": 0}
+        return {"task_id": task["id"], "ok": False, "protocol_ok": False, "task_pass": False,
+                "latency_ms": round(elapsed, 2), "http_status": None, "error_class": kind}
     except (json.JSONDecodeError, UnicodeDecodeError):
         elapsed = (time.perf_counter() - started) * 1000
-        return {"ok": False, "latency_ms": round(elapsed, 2), "integrity": False,
-                "http_status": None, "error_class": "invalid_json", "response_chars": 0}
+        return {"task_id": task["id"], "ok": False, "protocol_ok": False, "task_pass": False,
+                "latency_ms": round(elapsed, 2), "http_status": None, "error_class": "invalid_json"}
 
 
 def percentile(values: list[float], pct: float) -> float | None:
@@ -133,22 +183,36 @@ def percentile(values: list[float], pct: float) -> float | None:
 
 
 def summarize(item: dict[str, Any], samples: list[dict[str, Any]]) -> dict[str, Any]:
-    successes = [s for s in samples if s["ok"]]
-    latencies = [s["latency_ms"] for s in successes]
-    integrity_rate = sum(s["integrity"] for s in successes) / len(successes) if successes else 0
+    successes = [sample for sample in samples if sample["ok"]]
+    protocol_successes = [sample for sample in successes if sample["protocol_ok"]]
+    latencies = [sample["latency_ms"] for sample in successes]
     availability = len(successes) / len(samples) if samples else 0
+    protocol_rate = len(protocol_successes) / len(successes) if successes else 0
+    task_rate = (sum(sample["task_pass"] for sample in protocol_successes) / len(protocol_successes)
+                 if protocol_successes else 0)
     median = statistics.median(latencies) if latencies else None
     p95 = percentile(latencies, .95)
-    # Transparent 100-point score: availability 40, latency 25, stability 20, integrity 15.
-    availability_points = 40 * availability
-    latency_points = 25 * (max(0, min(1, 1 - (median or 30000) / 10000)) if median is not None else 0)
-    spread = (statistics.pstdev(latencies) / median) if len(latencies) > 1 and median else (0 if len(latencies) == 1 else 1)
-    # A single successful sample cannot establish repeatability; do not award stability points.
-    stability_points = 20 * max(0, min(1, 1 - spread)) if len(latencies) >= 2 else 0
-    integrity_points = 15 * integrity_rate
-    score = round(availability_points + latency_points + stability_points + integrity_points, 1)
+    spread = (statistics.pstdev(latencies) / median) if len(latencies) > 1 and median else 1
+    # A single successful sample cannot establish repeatability.
+    stability_rate = max(0, min(1, 1 - spread)) if len(latencies) >= 2 else 0
+    availability_points = SCORE_WEIGHTS["availability"] * availability
+    latency_points = SCORE_WEIGHTS["latency"] * (
+        max(0, min(1, 1 - (median or 30000) / 10000)) if median is not None else 0)
+    stability_points = SCORE_WEIGHTS["stability"] * stability_rate
+    protocol_points = SCORE_WEIGHTS["protocolIntegrity"] * protocol_rate
+    task_points = SCORE_WEIGHTS["taskQuality"] * task_rate
+    score = round(availability_points + latency_points + stability_points + protocol_points + task_points, 1)
     count = len(samples)
-    confidence = "low" if count < 5 else "moderate" if count < 20 else "higher"
+    confidence = "low" if count < 15 else "moderate" if count < 30 else "higher"
+    task_results = {}
+    for task in TASKS:
+        task_samples = [sample for sample in samples if sample["task_id"] == task["id"]]
+        valid = [sample for sample in task_samples if sample["protocol_ok"]]
+        task_results[task["id"]] = {
+            "attempts": len(task_samples),
+            "passed": sum(sample["task_pass"] for sample in valid),
+            "passPct": round(100 * sum(sample["task_pass"] for sample in valid) / len(valid), 1) if valid else None
+        }
     return {
         "providerId": item["provider"]["id"], "providerName": item["provider"]["name"],
         "modelId": item["model"]["id"], "modelName": item["model"]["name"],
@@ -156,60 +220,93 @@ def summarize(item: dict[str, Any], samples: list[dict[str, Any]]) -> dict[str, 
         "sampleCount": count, "successCount": len(successes),
         "availabilityPct": round(availability * 100, 1),
         "medianLatencyMs": round(median, 2) if median is not None else None,
-        "p95LatencyMs": p95, "integrityPct": round(integrity_rate * 100, 1),
+        "p95LatencyMs": p95, "protocolIntegrityPct": round(protocol_rate * 100, 1),
+        "taskPassPct": round(task_rate * 100, 1), "taskResults": task_results,
         "score": score, "confidence": confidence,
-        "errorClasses": sorted({s["error_class"] for s in samples if s["error_class"]}),
+        "errorClasses": sorted({sample["error_class"] for sample in samples if sample["error_class"]}),
         "lastTestedAt": utc_now(),
-        "scoreBreakdown": {"availability": round(availability_points, 1),
-                           "latency": round(latency_points, 1),
-                           "stability": round(stability_points, 1),
-                           "responseIntegrity": round(integrity_points, 1)}
+        "scoreBreakdown": {
+            "availability": round(availability_points, 1), "latency": round(latency_points, 1),
+            "stability": round(stability_points, 1), "protocolIntegrity": round(protocol_points, 1),
+            "taskQuality": round(task_points, 1)
+        }
     }
+
+
+def build_history_entry(data: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "runId": data["runId"], "generatedAt": data["generatedAt"],
+        "runMode": data["runMode"],
+        "results": [{key: result.get(key) for key in (
+            "providerId", "providerName", "modelId", "modelName", "score",
+            "availabilityPct", "medianLatencyMs", "taskPassPct", "confidence", "sampleCount"
+        )} for result in data["results"]]
+    }
+
+
+def persist_results(data: dict[str, Any]) -> None:
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    ARCHIVE.mkdir(parents=True, exist_ok=True)
+    OUTPUT.write_text(json.dumps(data, indent=2) + "\\n", encoding="utf-8")
+    archive_file = ARCHIVE / f"{data['runId']}.json"
+    archive_file.write_text(json.dumps(data, indent=2) + "\\n", encoding="utf-8")
+    previous = json.loads(HISTORY.read_text(encoding="utf-8")) if HISTORY.exists() else {"schemaVersion": 1, "runs": []}
+    previous.setdefault("runs", []).append(build_history_entry(data))
+    previous["runs"] = previous["runs"][-50:]
+    HISTORY.write_text(json.dumps(previous, indent=2) + "\\n", encoding="utf-8")
 
 
 def run() -> dict[str, Any]:
     if os.environ.get("BENCHMARK_ENABLED", "").lower() != "true":
-        raise SystemExit("Benchmark disabled. Set BENCHMARK_ENABLED=true only for an explicitly approved run.")
+        raise SystemExit("Benchmark disabled. Explicit approval is required.")
     credentials = load_credentials()
     catalogue = json.loads(CATALOGUE.read_text(encoding="utf-8"))
     candidates = eligible_models(catalogue, credentials)
     if not candidates:
-        raise SystemExit("No eligible models have credentials configured. Add BENCHMARK_CREDENTIALS for at least one recurring-free provider.")
-    repeats = max(1, min(int(os.environ.get("BENCHMARK_REPEATS", "1")), 10))
-    max_calls = max(1, min(int(os.environ.get("BENCHMARK_MAX_CALLS", "10")), 100))
-    repeats = min(repeats, max_calls)
+        raise SystemExit("No eligible recurring-free models have credentials configured.")
+    repeats = max(1, min(int(os.environ.get("BENCHMARK_REPEATS", "3")), 10))
+    max_calls = max(1, min(int(os.environ.get("BENCHMARK_MAX_CALLS", "30")), 100))
     timeout = max(3.0, min(float(os.environ.get("BENCHMARK_TIMEOUT_SECONDS", "20")), 60.0))
     pause = max(0.0, min(float(os.environ.get("BENCHMARK_PAUSE_SECONDS", "2")), 30.0))
+    per_model_budget = max_calls // len(candidates)
+    actual_repeats = min(repeats, per_model_budget // len(TASKS))
+    if actual_repeats < 1:
+        raise SystemExit(
+            f"Budget of {max_calls} calls is too small to test {len(candidates)} models fairly. "
+            "Select fewer providers/models or raise the approved call cap."
+        )
     results = []
     calls = 0
     for item in candidates:
-        if calls + repeats > max_calls:
-            break
         samples = []
-        for index in range(repeats):
-            samples.append(request_once(item, timeout))
-            calls += 1
-            if index + 1 < repeats and pause:
-                time.sleep(pause)
+        for task in TASKS:
+            for index in range(actual_repeats):
+                samples.append(request_once(item, task, timeout))
+                calls += 1
+                if pause and (calls < len(candidates) * len(TASKS) * actual_repeats):
+                    time.sleep(pause)
         results.append(summarize(item, samples))
-    results.sort(key=lambda x: (-x["score"], -x["availabilityPct"], x["medianLatencyMs"] or 10**9))
-    successful = sum(r["successCount"] > 0 for r in results)
+    results.sort(key=lambda result: (-result["score"], -result["availabilityPct"],
+                                     result["medianLatencyMs"] or 10**9))
+    successful = sum(result["successCount"] > 0 for result in results)
     return {
-        "schemaVersion": 1, "generatedAt": utc_now(), "runMode": "authenticated_synthetic_canary",
-        "method": {"prompt": "Fixed synthetic marker prompt; no user content",
-                   "scoreWeights": {"availability": 40, "latency": 25, "stability": 20, "responseIntegrity": 15},
-                   "latencyReferenceMs": 10000, "timeoutSeconds": timeout,
-                   "repeatsPerModel": repeats, "maxCalls": max_calls,
-                   "note": "Scores are small-sample canary evidence, not an SLA or universal model-quality benchmark."},
+        "schemaVersion": 2, "runId": run_id(), "generatedAt": utc_now(),
+        "runMode": "authenticated_synthetic_canary",
+        "method": {
+            "suiteVersion": 1, "taskIds": [task["id"] for task in TASKS],
+            "scoreWeights": SCORE_WEIGHTS, "latencyReferenceMs": 10000,
+            "timeoutSeconds": timeout, "repeatsPerTask": actual_repeats,
+            "maxCalls": max_calls, "runnerRegion": "GitHub-hosted ubuntu-latest; region not guaranteed",
+            "note": "Canary evidence only. Task suite is deterministic but not a comprehensive model-quality evaluation."
+        },
         "summary": {"callsMade": calls, "testedModels": len(results),
                     "successfulModels": successful, "failedModels": len(results) - successful},
         "results": results,
-        "notice": "Only explicitly eligible recurring-free models with configured credentials are tested. Provider quotas may be consumed. No response text or credentials are stored."
+        "notice": "Recurring-free catalogue entries only. API quotas may be consumed. No response text, prompts beyond the fixed suite, or credentials are stored."
     }
 
 
 if __name__ == "__main__":
-    data = run()
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(data["summary"], indent=2))
+    report = run()
+    persist_results(report)
+    print(json.dumps(report["summary"], indent=2))
