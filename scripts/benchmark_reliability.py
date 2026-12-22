@@ -104,7 +104,7 @@ def evaluate_task(task: dict[str, Any], answer: str) -> bool:
     if task["kind"] == "exact":
         return value.strip("`").strip() == task["expected"]
     if task["kind"] == "number":
-        match = re.search(r"(?<![\\w.])-?\\d+(?:\\.\\d+)?", value.replace(",", ""))
+        match = re.search(r"(?<![\w.])-?\d+(?:\.\d+)?", value.replace(",", ""))
         if not match:
             return False
         try:
@@ -255,7 +255,7 @@ def build_history_entry(data: dict[str, Any]) -> dict[str, Any]:
 def persist_results(data: dict[str, Any]) -> None:
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     ARCHIVE.mkdir(parents=True, exist_ok=True)
-    OUTPUT.write_text(json.dumps(data, indent=2) + "\\n", encoding="utf-8")
+    OUTPUT.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     archive_file = ARCHIVE / f"{data['runId']}.json"
     archive_file.write_text(json.dumps(data, indent=2) + "\\n", encoding="utf-8")
     previous = json.loads(HISTORY.read_text(encoding="utf-8")) if HISTORY.exists() else {"schemaVersion": 1, "runs": []}
