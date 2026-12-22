@@ -94,3 +94,8 @@ Google AI Studio offers a recurring free tier for selected Gemini Developer API 
 ## Cohere trial API
 
 Cohere provides a free, rate-limited trial API key on account signup for testing and proof-of-concept work. It is not a recurring production-free entitlement. The catalogue includes Command A+ through Cohere's documented OpenAI-compatible endpoint. Cohere's trial limits include 20 Chat requests per minute and 1,000 API calls per month; endpoint-specific limits can differ. The public documentation does not state a universal payment-method requirement, so check the current signup flow rather than assuming one. Review Cohere's current trial and rate-limit documentation before use.
+
+
+## Kilo AI Gateway free models
+
+Kilo AI Gateway provides selected free model variants through an OpenAI-compatible API. Its official authentication documentation confirms that model IDs ending in `:free` can be called anonymously without an API key; a signed-in account and key are optional. The free-model allowance is shared and rate-limited per account for signed-in requests or per IP for anonymous requests. Kilo does not publish a fixed request quota in the current documentation, so the directory does not claim one. Only explicitly documented free variants are listed; other gateway models require Kilo credits or a provider key. The playground omits the Authorization header when the API key field is left blank for this provider.
