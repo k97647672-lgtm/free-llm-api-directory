@@ -34,6 +34,25 @@ function renderRecommendations(){
  $("recommendationResults").innerHTML=ranked.length?ranked.map((x,i)=>`<article class="recommendation-card"><div class="recommendation-rank">#${i+1} · FIT ${x.score}/100</div><h3>${escapeHtml(x.model.name)}</h3><p class="recommendation-provider">${escapeHtml(x.model.provider.name)} · ${escapeHtml(x.model.accessLabel||x.model.accessType||"Access unclassified")}</p><p class="recommendation-model"><code>${escapeHtml(x.model.model)}</code></p><p class="recommendation-reasons">${escapeHtml(x.reasons.slice(0,3).join(" · ")||"Limited catalogue evidence; verify before choosing.")}</p><a href="${escapeHtml(x.model.provider.docsUrl)}" target="_blank" rel="noreferrer">Official documentation ↗</a></article>`).join(""):`<div class="empty">No models match this access preference. Try a broader setting.</div>`;
 }
 
+async function loadReliabilityBenchmarks(){
+ const summary=$("benchmarkSummary"),results=$("benchmarkResults"),updated=$("benchmarkUpdated");
+ try{
+  const response=await fetch("benchmarks/latest.json",{cache:"no-store"});
+  if(!response.ok)throw new Error("Benchmark snapshot unavailable");
+  const data=await response.json(),rows=Array.isArray(data.results)?data.results:[];
+  if(data.generatedAt)updated.textContent="Measured "+new Date(data.generatedAt).toLocaleString();
+  if(!rows.length){
+   summary.innerHTML='<div><strong>Not measured</strong><span>No authenticated benchmark has been run yet.</span></div>';
+   results.innerHTML='<div class="empty">No measured results yet. Configure the GitHub secret and manually approve a bounded run from a review branch. Models without measurements remain unranked.</div>';
+   return;
+  }
+  summary.innerHTML='<div><strong>'+escapeHtml(String(data.summary?.testedModels??rows.length))+'</strong><span>models tested</span></div><div><strong>'+escapeHtml(String(data.summary?.callsMade??"—"))+'</strong><span>API calls in this run</span></div><div><strong>'+escapeHtml(String(data.summary?.successfulModels??0))+'</strong><span>models with at least one success</span></div>';
+  results.innerHTML=rows.map((r,i)=>'<article class="benchmark-card"><div class="recommendation-rank">#'+(i+1)+' · MEASURED SCORE</div><h3>'+escapeHtml(r.modelName||r.modelId)+'</h3><p class="recommendation-provider">'+escapeHtml(r.providerName||r.providerId)+' · '+escapeHtml(r.confidence||"low")+' confidence · n='+escapeHtml(String(r.sampleCount||0))+'</p><div class="benchmark-score">'+escapeHtml(String(r.score))+'<small>/100</small></div><dl><div><dt>Availability</dt><dd>'+escapeHtml(String(r.availabilityPct))+'%</dd></div><div><dt>Median latency</dt><dd>'+(r.medianLatencyMs==null?'—':escapeHtml(String(r.medianLatencyMs))+' ms')+'</dd></div><div><dt>p95 latency</dt><dd>'+(r.p95LatencyMs==null?'—':escapeHtml(String(r.p95LatencyMs))+' ms')+'</dd></div><div><dt>Response integrity</dt><dd>'+escapeHtml(String(r.integrityPct))+'%</dd></div></dl><p class="recommendation-reasons">Last tested: '+escapeHtml(r.lastTestedAt||"unknown")+' · '+escapeHtml((r.errorClasses||[]).join(", ")||"No recorded errors")+'</p></article>').join("");
+ }catch(error){
+  summary.innerHTML='<div><strong>Unavailable</strong><span>Could not load benchmark data.</span></div>';
+  results.innerHTML='<div class="empty">Benchmark results are currently unavailable. Catalogue browsing and workload-fit recommendations remain available.</div>';
+ }
+}
 function render(){
  const q=$("search").value.toLowerCase(),card=$("cardFilter").value,mod=$("modalityFilter").value,strict=$("strictFree").checked;
  const providers=state.data.providers.filter(p=>{
@@ -105,4 +124,4 @@ $("search").addEventListener("input",render);$("cardFilter").addEventListener("c
 $("statusFilters").addEventListener("click",e=>{let b=e.target.closest("button[data-status]");if(!b)return;state.status=b.dataset.status;document.querySelectorAll("#statusFilters button").forEach(x=>x.classList.toggle("active",x===b));render()});
 $("language").addEventListener("change",e=>{state.lang=e.target.value;applyLang()});$("menu").addEventListener("click",()=>$("nav").classList.toggle("open"));
 document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("search").focus()}});
-fetch("providers.json").then(r=>{if(!r.ok)throw Error("Could not load providers.json");return r.json()}).then(d=>{state.data=d;render();applyLang()}).catch(e=>{$("providerGrid").innerHTML=`<div class="empty">${escapeHtml(e.message)}. Run this site through a local web server (not file://) so providers.json can load.</div>`});
+loadReliabilityBenchmarks();\nfetch("providers.json").then(r=>{if(!r.ok)throw Error("Could not load providers.json");return r.json()}).then(d=>{state.data=d;render();applyLang()}).catch(e=>{$("providerGrid").innerHTML=`<div class="empty">${escapeHtml(e.message)}. Run this site through a local web server (not file://) so providers.json can load.</div>`});
