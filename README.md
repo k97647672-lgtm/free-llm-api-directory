@@ -126,7 +126,7 @@ labelled low confidence; these measurements are not an SLA, uptime guarantee or 
 
 ### Safe, opt-in operation
 
-- The workflow is manual-only and refuses to run from `main`.
+- The workflow is manual-only and refuses to run from `main`. GitHub exposes manual dispatch only after the workflow file is present on the repository default branch; after this PR is merged, create/select a non-main review branch containing the workflow before dispatching a run.
 - A human must explicitly confirm authenticated test calls in the GitHub Actions dispatch form.
 - Configure the GitHub Actions secret `BENCHMARK_CREDENTIALS` as JSON keyed by provider ID, for example:
   `{"groq":{"api_key":"YOUR_KEY"},"cloudflare-workers-ai":{"api_key":"YOUR_TOKEN","account_id":"YOUR_ACCOUNT_ID"}}`.
