@@ -36,7 +36,7 @@ class ProbeAggregationTests(unittest.TestCase):
         self.assertEqual(2, model["probeCount"])
         self.assertTrue(model["multiRegionSamplesPresent"])
         self.assertEqual("unverified_operator_declared", model["geographicVerification"])
-        self.assertEqual(85, model["regions"][0]["scoreMedian"])
+        self.assertEqual([80, 90], sorted(region["scoreMedian"] for region in model["regions"]))
 
     def test_same_probe_does_not_create_false_independent_region_count(self):
         result = aggregate_documents([
