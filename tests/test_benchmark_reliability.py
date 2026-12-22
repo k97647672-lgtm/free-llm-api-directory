@@ -38,6 +38,18 @@ class ReliabilityBenchmarkTests(unittest.TestCase):
             else:
                 os.environ["BENCHMARK_MODEL_IDS"] = old
 
+    def test_provider_endpoint_requires_https_and_resolves_account_id(self):
+        provider = {"baseUrl": "https://api.example.test/v1", "accountIdRequired": False}
+        self.assertEqual("https://api.example.test/v1", bench.provider_base_url(provider, {}, {}))
+        with self.assertRaises(ValueError):
+            bench.provider_base_url({"baseUrl": "http://unsafe.example.test"}, {}, {})
+        with self.assertRaises(ValueError):
+            bench.provider_base_url({"baseUrl": "https://api.example.test/{account_id}", "accountIdRequired": True}, {}, {})
+        resolved = bench.provider_base_url(
+            {"baseUrl": "https://api.example.test/accounts/{account_id}/v1", "accountIdRequired": True},
+            {}, {"account_id": "acct-123"})
+        self.assertEqual("https://api.example.test/accounts/acct-123/v1", resolved)
+
     def test_deterministic_task_evaluators(self):
         self.assertTrue(bench.evaluate_task(bench.TASKS[0], "BENCHMARK_OK"))
         self.assertFalse(bench.evaluate_task(bench.TASKS[0], "BENCHMARK_NOT_OK"))
@@ -86,7 +98,7 @@ class ReliabilityBenchmarkTests(unittest.TestCase):
 
     def test_history_entry_never_contains_response_text_or_credentials(self):
         report = {"runId": "test", "generatedAt": "2026-01-01T00:00:00+00:00",
-                  "runMode": "test", "results": [{"providerId": "p", "modelId": "m",
+                  "runMode": "test", "method": {"suiteVersion": 1}, "results": [{"providerId": "p", "modelId": "m",
                   "score": 90, "response": "private response", "api_key": "secret"}]}
         entry = bench.build_history_entry(report)
         self.assertNotIn("response", str(entry))
