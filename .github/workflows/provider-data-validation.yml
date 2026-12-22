@@ -33,3 +33,5 @@ jobs:
         run: python scripts/validate_providers.py
       - name: Run provider catalogue tests
         run: python -m unittest discover -s tests -p "test_provider_registry.py" -v
+      - name: Run reliability benchmark engine tests
+        run: python -m unittest discover -s tests -p "test_benchmark_reliability.py" -v
