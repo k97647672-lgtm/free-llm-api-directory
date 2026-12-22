@@ -224,6 +224,7 @@ def main():
                 current = fingerprint(item)
                 previous = state.setdefault("records", {}).get(key)
                 previous_snapshot = state.setdefault("snapshots", {}).get(key)
+                current_snapshot = dict(item)
                 if previous != current:
                     if not is_first_baseline(source, state, previous):
                         item["change_type"] = "new" if previous is None else "changed"
@@ -244,7 +245,7 @@ def main():
                             )
                         findings.append(item)
                 state["records"][key] = current
-                state.setdefault("snapshots", {})[key] = item
+                state.setdefault("snapshots", {})[key] = current_snapshot
             state.setdefault("baselined_sources", [])
             state["baselined_sources"] = sorted(
                 set(state["baselined_sources"]) | {source["id"]}
