@@ -33,3 +33,35 @@ Use a unique stable probe ID per host. The region value is descriptive only and 
 ## Aggregating reports
 
 After at least one probe report is accepted, run the manual Aggregate independent probe reports workflow from the review branch. It reads every JSON report from the isolated report branch, runs the suite-version-aware aggregator, and commits only the aggregate output to the selected review branch. It refuses to run from main.
+
+
+## Optional hourly scheduling with systemd
+
+After validating one manual run and checking provider quotas, you can schedule the agent on each host. Keep the environment file outside the repository and restrict it to the service account (for example, owner read/write only). It must contain BENCHMARK_ENABLED, BENCHMARK_CREDENTIALS, BENCHMARK_PROBE_ID, BENCHMARK_PROBE_REGION, BENCHMARK_MAX_CALLS, BENCHMARK_REPEATS, BENCHMARK_PAUSE_SECONDS, PROBE_INGEST_URL and PROBE_REPORT_HMAC_SECRET. Never commit that file.
+
+Example service unit (replace the working directory and service user):
+
+    [Unit]
+    Description=Free LLM API reliability probe
+
+    [Service]
+    Type=oneshot
+    User=llmprobe
+    WorkingDirectory=/opt/free-llm-api-directory
+    EnvironmentFile=/etc/free-llm-probe.env
+    ExecStart=/usr/bin/python3 scripts/run_probe.py
+
+Example timer unit:
+
+    [Unit]
+    Description=Run the free LLM API reliability probe hourly
+
+    [Timer]
+    OnCalendar=hourly
+    RandomizedDelaySec=300
+    Persistent=true
+
+    [Install]
+    WantedBy=timers.target
+
+Start with a conservative call budget and longer interval. Every run can consume provider quota. A probe is marked stale after 36 hours by the default health workflow; adjust that threshold to match your actual schedule. The health monitor can only report agents that have successfully submitted at least one report.
