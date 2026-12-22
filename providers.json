@@ -35,7 +35,7 @@
         {
           "id": "gemini-3.8-flash",
           "name": "Gemini 3.8 Flash",
-          "context": "1,048,576 tokens (verify current model card)",
+          "context": "See current model card",
           "limits": "Free input/output tokens on eligible Free-tier projects; RPM / TPM / RPD are project-specific and shown in Google AI Studio. Search grounding is not included in the free model tier.",
           "modalities": [
             "text",
