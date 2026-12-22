@@ -18,7 +18,7 @@
     "~recursive/flint-latest:free",
     "~z-ai/glm-latest:free"
   ],
-  "last_checked": "2026-12-22 19:37 UTC",
+  "last_checked": "2026-12-22T20:01:22.974369+00:00",
   "catalogue_model_count": 488,
   "alerted_changes": [],
   "model_snapshots": {
@@ -497,7 +497,7 @@
       "context_length": 1048576,
       "pricing": {
         "prompt": "0.000000045",
-        "completion": "0.000000147",
+        "completion": "0.000000141",
         "input_cache_read": "0.000000002"
       },
       "architecture": {
@@ -6777,9 +6777,9 @@
       "name": "DeepSeek: DeepSeek V4 Pro 0423",
       "context_length": 1048576,
       "pricing": {
-        "prompt": "0.00000077416",
-        "completion": "0.0000015734",
-        "input_cache_read": "0.0000002"
+        "prompt": "0.00000076402",
+        "completion": "0.0000015028",
+        "input_cache_read": "0.00000021"
       },
       "architecture": {
         "input_modalities": [
