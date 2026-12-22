@@ -115,3 +115,35 @@ OpenRouter's free-model catalogue is dynamic. The directory uses `openrouter/fre
 The site includes a client-side recommendation panel that re-ranks the current catalogue for general assistance, coding, reasoning, long-context work, or multimodal tasks. Users can also prefer recurring-free access or providers that do not require a payment method. The ranking is calculated from the catalogue's access classification, published signup/payment requirements, review freshness, documented limit information, listed modalities, context length, and generic model-name capability signals. It does not use a hardcoded provider allowlist, collect personal prompts, or send user profile selections to a server.
 
 The displayed fit score is a transparent catalogue-fit heuristic, **not** a measured reliability, uptime, latency, or quality benchmark. Those metrics are not claimed unless independently collected from representative tests or official service-status sources. The current profile selection is local to the page session; it is not a global user-base analytics system. Future population-level adaptation should use explicit opt-in, aggregated and privacy-preserving feedback, with review before changing default rankings.
+
+
+## Measured reliability benchmark engine
+
+The reliability engine is separate from catalogue-fit recommendations. It records observed availability,
+median and p95 latency, response-integrity checks, repeatability, sample count and a transparent 100-point
+score (availability 40, latency 25, stability 20, response integrity 15). Small samples are explicitly
+labelled low confidence; these measurements are not an SLA, uptime guarantee or general model-quality test.
+
+### Safe, opt-in operation
+
+- The workflow is manual-only and refuses to run from `main`.
+- A human must explicitly confirm authenticated test calls in the GitHub Actions dispatch form.
+- Configure the GitHub Actions secret `BENCHMARK_CREDENTIALS` as JSON keyed by provider ID, for example:
+  `{"groq":{"api_key":"YOUR_KEY"},"cloudflare-workers-ai":{"api_key":"YOUR_TOKEN","account_id":"YOUR_ACCOUNT_ID"}}`.
+  Never put credentials in repository files, issues, workflow inputs, or browser code.
+- Only models already marked `free: true` with `free_tier` or `free_model` access are eligible.
+  Trial, paid, developer-evaluation and legacy entries are excluded.
+- The workflow offers bounded call counts, bounded repeats, timeouts and pauses. Even free-tier calls
+  can consume quotas or incur charges if an account's billing configuration changes. Review provider
+  billing settings before approving a run.
+- The test prompt is fixed synthetic text. Response content, API keys and raw provider error bodies are
+  never written to the result file.
+- Results are written only to the selected non-main review branch and uploaded as a workflow artifact.
+  Review the resulting measurements before merging the PR.
+- Models without measurements are displayed as unmeasured, not assigned a guessed reliability score.
+
+Supported authenticated adapters currently include OpenAI-compatible chat-completions endpoints and
+Google Gemini generateContent. New API protocols should be added as separate tested adapters; the engine
+does not guess endpoint formats. Benchmark scores are useful operational signals, but comparable
+cross-provider rankings require larger repeated samples, controlled geographic vantage points, and
+consistent test windows. Do not describe this first version as a certified industry-wide benchmark.
