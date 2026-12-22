@@ -10,7 +10,7 @@ function t(k){return (translations[state.lang]&&translations[state.lang][k])||tr
 function applyLang(){document.documentElement.lang=state.lang;document.querySelectorAll("[data-i18n]").forEach(el=>{let k=el.dataset.i18n;if(translations[state.lang]?.[k])el.innerHTML=translations[state.lang][k]});document.querySelectorAll("[data-i18n-placeholder]").forEach(el=>el.placeholder=t(el.dataset.i18nPlaceholder))}
 function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function allModels(){return state.data.providers.flatMap(p=>p.models.map(m=>({...m,provider:p})))}
-function contextTokens(value){const x=String(value||"").replace(/,/g,"").match(/([0-9]+(?:\\.[0-9]+)?)\\s*(k|m)?\\s*tokens?/i);if(!x)return 0;const n=Number(x[1]);return x[2]?.toLowerCase()==="m"?n*1e6:x[2]?.toLowerCase()==="k"?n*1e3:n}
+function contextTokens(value){const x=String(value||"").replace(/,/g,"").match(/([0-9]+(?:\.[0-9]+)?)\s*(k|m)?\s*tokens?/i);if(!x)return 0;const n=Number(x[1]);return x[2]?.toLowerCase()==="m"?n*1e6:x[2]?.toLowerCase()==="k"?n*1e3:n}
 function recommendationScore(m,profile,access){
  let score=45,reasons=[],p=m.provider,recurring=["free_model","free_tier"].includes(m.accessType);
  if(recurring){score+=18;reasons.push("recurring free access")}else if(m.accessType==="trial"||p.status==="trial"){score-=8;reasons.push("temporary trial access")}else if(m.accessType==="legacy_restricted"){score-=24;reasons.push("legacy or restricted listing")}
