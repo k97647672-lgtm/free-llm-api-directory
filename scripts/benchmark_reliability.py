@@ -172,6 +172,8 @@ def run() -> dict[str, Any]:
     credentials = load_credentials()
     catalogue = json.loads(CATALOGUE.read_text(encoding="utf-8"))
     candidates = eligible_models(catalogue, credentials)
+    if not candidates:
+        raise SystemExit("No eligible models have credentials configured. Add BENCHMARK_CREDENTIALS for at least one recurring-free provider.")
     repeats = max(1, min(int(os.environ.get("BENCHMARK_REPEATS", "1")), 10))
     max_calls = max(1, min(int(os.environ.get("BENCHMARK_MAX_CALLS", "10")), 100))
     timeout = max(3.0, min(float(os.environ.get("BENCHMARK_TIMEOUT_SECONDS", "20")), 60.0))
