@@ -117,33 +117,47 @@ The site includes a client-side recommendation panel that re-ranks the current c
 The displayed fit score is a transparent catalogue-fit heuristic, **not** a measured reliability, uptime, latency, or quality benchmark. Those metrics are not claimed unless independently collected from representative tests or official service-status sources. The current profile selection is local to the page session; it is not a global user-base analytics system. Future population-level adaptation should use explicit opt-in, aggregated and privacy-preserving feedback, with review before changing default rankings.
 
 
-## Measured reliability benchmark engine
+## Measured reliability and task-quality benchmark engine
 
-The reliability engine is separate from catalogue-fit recommendations. It records observed availability,
-median and p95 latency, response-integrity checks, repeatability, sample count and a transparent 100-point
-score (availability 40, latency 25, stability 20, response integrity 15). Small samples are explicitly
-labelled low confidence; these measurements are not an SLA, uptime guarantee or general model-quality test.
+The benchmark engine is deliberately separate from the provider catalogue, discovery monitor, and workload-fit recommendations. It measures observed API behavior and a small deterministic task suite; it does not silently rewrite provider data or claim a universal model-quality score.
+
+### What it measures
+
+Each eligible model is tested with three fixed synthetic tasks:
+- Exact instruction following (return a marker string).
+- Arithmetic correctness (19 × 23).
+- Structured output correctness (a JSON object with exact values).
+
+The report records HTTP availability, median and p95 latency, protocol integrity, task pass rate, per-task outcomes, repeatability, error classes, sample count, and a transparent 100-point score:
+- Availability: 35 points
+- Latency: 20 points
+- Repeatability: 15 points
+- Protocol integrity: 10 points
+- Deterministic task quality: 20 points
+
+Repeatability is calculated within each task, rather than comparing latency across different prompts. A single sample per task earns no repeatability points. Confidence bands are based on sample count (low below 15 requests, moderate from 15, higher from 30); these are descriptive sample bands, not formal statistical confidence intervals.
 
 ### Safe, opt-in operation
 
-- The workflow is manual-only and refuses to run from `main`. GitHub exposes manual dispatch only after the workflow file is present on the repository default branch; after this PR is merged, create/select a non-main review branch containing the workflow before dispatching a run.
+- The workflow is manual-only and refuses to run from `main`.
 - A human must explicitly confirm authenticated test calls in the GitHub Actions dispatch form.
 - Configure the GitHub Actions secret `BENCHMARK_CREDENTIALS` as JSON keyed by provider ID, for example:
   `{"groq":{"api_key":"YOUR_KEY"},"cloudflare-workers-ai":{"api_key":"YOUR_TOKEN","account_id":"YOUR_ACCOUNT_ID"}}`.
   Never put credentials in repository files, issues, workflow inputs, or browser code.
-- Only models already marked `free: true` with `free_tier` or `free_model` access are eligible.
-  Trial, paid, developer-evaluation and legacy entries are excluded.
-- The workflow offers bounded call counts, bounded repeats, timeouts and pauses. Even free-tier calls
-  can consume quotas or incur charges if an account's billing configuration changes. Review provider
-  billing settings before approving a run.
-- The test prompt is fixed synthetic text. Response content, API keys and raw provider error bodies are
-  never written to the result file.
-- Results are written only to the selected non-main review branch and uploaded as a workflow artifact.
-  Review the resulting measurements before merging the PR.
-- Models without measurements are displayed as unmeasured, not assigned a guessed reliability score.
+- Only models already marked `free: true` with `free_tier` or `free_model` access are eligible. Trial, paid, developer-evaluation, and legacy entries are excluded.
+- Provider IDs and model IDs can be selected in the dispatch form. The runner divides the approved call budget fairly across selected models and refuses to run if the budget cannot cover at least one complete pass of the task suite for every selected model.
+- The workflow bounds repeats, total calls, request timeouts and pauses. Free-tier calls can still consume quota; review account billing settings before approving a run.
+- The test prompts are fixed synthetic content. Response text, API keys and raw provider error bodies are never written to reports.
+- Results are written to `benchmarks/latest.json`, a rolling 50-run `benchmarks/history.json`, and an individual archived JSON report under `benchmarks/history/`. The website shows recent runs and same-suite previous-run score differences.
+- Results are committed only to the selected non-main review branch and uploaded as a workflow artifact. Review the measurements before merging.
+- Models without measurements remain unmeasured and are not assigned guessed reliability scores.
 
-Supported authenticated adapters currently include OpenAI-compatible chat-completions endpoints and
-Google Gemini generateContent. New API protocols should be added as separate tested adapters; the engine
-does not guess endpoint formats. Benchmark scores are useful operational signals, but comparable
-cross-provider rankings require larger repeated samples, controlled geographic vantage points, and
-consistent test windows. Do not describe this first version as a certified industry-wide benchmark.
+Supported authenticated adapters currently include OpenAI-compatible chat-completions endpoints and Google Gemini `generateContent`. New protocols must be added as explicit adapters with tests; the runner does not guess endpoint formats.
+
+### Important limitations and next-stage work
+
+This is an operational canary suite, not an SLA, uptime guarantee, formal cross-region benchmark, or comprehensive evaluation of reasoning, coding, multimodal performance, safety, or long-context quality. GitHub-hosted `ubuntu-latest` does not guarantee a fixed geographic region. Latency comparisons are therefore only indicative and should be repeated over consistent windows and infrastructure.
+
+A true multi-region benchmark requires controlled runners or independent probes in named regions. Longitudinal uptime needs frequent scheduled probes and enough samples to calculate defensible availability windows. More comprehensive task-quality testing needs versioned task sets, validated reference answers, category-specific scoring, and human-reviewed evaluation. Those capabilities should be added as separate, versioned components; they must not be implied by the current canary score.
+
+Benchmark results are evidence for human review. They do not automatically change `providers.json`, access classifications, discovery findings, or default model recommendations. The directory's original discovery, verification, comparison, quick-start, configuration, playground, and multilingual features remain the core product.
