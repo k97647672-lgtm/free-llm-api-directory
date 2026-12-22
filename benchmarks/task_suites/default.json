@@ -59,5 +59,15 @@
         "east"
       ]
     }
-  ]
+  ],
+  "eligibility": {
+    "accessTypes": [
+      "free_model",
+      "free_tier"
+    ],
+    "apiStyles": [
+      "openai",
+      "google"
+    ]
+  }
 }
