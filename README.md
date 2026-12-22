@@ -217,3 +217,6 @@ Deployment and host setup instructions are in `probe-ingest/README.md`. The requ
 ### Current operational status
 
 The signed ingestion Worker, probe agent and aggregation workflow are implemented in this review branch but are not deployed or running. No regional probe hosts have been provisioned, no provider API credentials have been configured for probe hosts, and no live probe requests have been made. The public site therefore continues to show only actual available benchmark snapshots; it does not fabricate regional coverage.
+
+
+Probe health monitoring discovers every previously observed probe ID from report history and flags agents that have not reported within the configured stale threshold (36 hours by default). It does not need a static probe list and explicitly reports that never-seen agents cannot be detected. The site displays observed healthy/stale probe counts and per-region benchmark comparisons when an aggregate is published.
