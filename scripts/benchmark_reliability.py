@@ -172,13 +172,20 @@ def request_once(item: dict[str, Any], task: dict[str, Any], timeout: float) -> 
         with urllib.request.build_opener(NoRedirectHandler).open(req, timeout=timeout) as response:
             raw = response.read(1_000_000)
             elapsed = (time.perf_counter() - started) * 1000
-            parsed = json.loads(raw.decode("utf-8"))
-            answer = extract_text(parsed, style)
+            status = response.status
+            try:
+                parsed = json.loads(raw.decode("utf-8"))
+                answer = extract_text(parsed, style)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                return {"task_id": task["id"], "ok": 200 <= status < 300,
+                        "protocol_ok": False, "task_pass": False,
+                        "latency_ms": round(elapsed, 2), "http_status": status,
+                        "error_class": "invalid_json"}
             protocol_ok = bool(answer.strip())
-            return {"task_id": task["id"], "ok": 200 <= response.status < 300,
+            return {"task_id": task["id"], "ok": 200 <= status < 300,
                     "protocol_ok": protocol_ok,
                     "task_pass": evaluate_task(task, answer) if protocol_ok else False,
-                    "latency_ms": round(elapsed, 2), "http_status": response.status,
+                    "latency_ms": round(elapsed, 2), "http_status": status,
                     "error_class": None if protocol_ok else "empty_or_malformed_response"}
     except urllib.error.HTTPError as exc:
         elapsed = (time.perf_counter() - started) * 1000
