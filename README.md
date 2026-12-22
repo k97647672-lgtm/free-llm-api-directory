@@ -161,3 +161,20 @@ This is an operational canary suite, not an SLA, uptime guarantee, formal cross-
 A true multi-region benchmark requires controlled runners or independent probes in named regions. Longitudinal uptime needs frequent scheduled probes and enough samples to calculate defensible availability windows. More comprehensive task-quality testing needs versioned task sets, validated reference answers, category-specific scoring, and human-reviewed evaluation. Those capabilities should be added as separate, versioned components; they must not be implied by the current canary score.
 
 Benchmark results are evidence for human review. They do not automatically change `providers.json`, access classifications, discovery findings, or default model recommendations. The directory's original discovery, verification, comparison, quick-start, configuration, playground, and multilingual features remain the core product.
+
+
+## Versioned reliability benchmark suites
+
+The reliability runner loads its synthetic test tasks, score weights and latency reference
+from `benchmarks/task_suites/default.json`. Task IDs must be unique, evaluator kinds must
+be supported, and weights must total 100. Add or revise task definitions in this data file
+rather than editing provider/model branches in the benchmark engine. Each report records
+the suite version so results from different task suites are not silently treated as directly
+equivalent.
+
+Probe identity and region labels are optional operator-declared metadata. The current
+GitHub-hosted runner does not guarantee a geographic location, and a supplied region label
+is not independently verified. Reports therefore label the region source as
+`operator_declared_unverified`; this is groundwork for independently operated probes,
+not a claim that multi-region measurements are already active. Do not compare scores from
+different suite versions as if they were identical tests.
