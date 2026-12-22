@@ -1,0 +1,108 @@
+name: Opt-in reliability benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_authenticated_tests:
+        description: "I approve bounded synthetic API calls that may consume provider quotas"
+        required: true
+        type: boolean
+        default: false
+      provider_ids:
+        description: "Optional comma-separated provider IDs to test; blank selects all eligible configured providers"
+        required: false
+        type: string
+      model_ids:
+        description: "Optional comma-separated catalogue model IDs or exact API model IDs"
+        required: false
+        type: string
+      probe_id:
+        description: "Optional operator-assigned probe identity; descriptive only"
+        required: false
+        type: string
+      probe_region:
+        description: "Optional operator-declared region label; not independently verified"
+        required: false
+        type: string
+      repeats:
+        description: "Repetitions of each synthetic task per model"
+        required: true
+        type: choice
+        options: ["1", "3", "5"]
+        default: "3"
+      max_calls:
+        description: "Maximum total API calls across selected models"
+        required: true
+        type: choice
+        options: ["25", "50", "75", "100", "150", "200", "300"]
+        default: "100"
+
+permissions:
+  contents: write
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Prevent benchmarking production main
+        run: |
+          if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
+            echo "Run this workflow from a review branch, never main."
+            exit 1
+          fi
+      - name: Check out selected review branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run offline benchmark unit tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Verify explicit approval and credentials
+        if: ${{ inputs.confirm_authenticated_tests }}
+        env:
+          BENCHMARK_CREDENTIALS: ${{ secrets.BENCHMARK_CREDENTIALS }}
+        run: |
+          if [ -z "$BENCHMARK_CREDENTIALS" ]; then
+            echo "Missing BENCHMARK_CREDENTIALS secret. No API requests were sent."
+            exit 1
+          fi
+      - name: Run bounded synthetic benchmarks
+        if: ${{ inputs.confirm_authenticated_tests }}
+        env:
+          BENCHMARK_ENABLED: "true"
+          BENCHMARK_CREDENTIALS: ${{ secrets.BENCHMARK_CREDENTIALS }}
+          BENCHMARK_PROVIDER_IDS: ${{ inputs.provider_ids }}
+          BENCHMARK_MODEL_IDS: ${{ inputs.model_ids }}
+          BENCHMARK_PROBE_ID: ${{ inputs.probe_id }}
+          BENCHMARK_PROBE_REGION: ${{ inputs.probe_region }}
+          BENCHMARK_REPEATS: ${{ inputs.repeats }}
+          BENCHMARK_MAX_CALLS: ${{ inputs.max_calls }}
+          BENCHMARK_TIMEOUT_SECONDS: "20"
+          BENCHMARK_PAUSE_SECONDS: "2"
+        run: python scripts/benchmark_reliability.py
+      - name: Upload latest and historical benchmark reports
+        if: ${{ inputs.confirm_authenticated_tests }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: reliability-benchmark-${{ github.run_number }}
+          path: |
+            benchmarks/latest.json
+            benchmarks/history.json
+            benchmarks/history/*.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish results only to this review branch
+        if: ${{ inputs.confirm_authenticated_tests }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add benchmarks/latest.json benchmarks/history.json benchmarks/history/
+          if git diff --cached --quiet; then
+            echo "Benchmark snapshot unchanged."
+          else
+            git commit -m "Update opt-in reliability benchmark results"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi

@@ -1,0 +1,62 @@
+name: Provider catalogue validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "providers.json"
+      - "scripts/validate_providers.py"
+      - "scripts/benchmark_reliability.py"
+      - "scripts/run_probe.py"
+      - "scripts/aggregate_benchmark_probes.py"
+      - "probe-ingest/**"
+      - "tests/test_*.py"
+      - "app.js"
+      - "index.html"
+      - "styles.css"
+      - ".github/workflows/provider-data-validation.yml"
+      - ".github/workflows/reliability-benchmark.yml"
+      - ".github/workflows/deploy-probe-ingest.yml"
+      - ".github/workflows/aggregate-probe-reports.yml"
+  pull_request:
+    paths:
+      - "providers.json"
+      - "scripts/validate_providers.py"
+      - "scripts/benchmark_reliability.py"
+      - "scripts/run_probe.py"
+      - "scripts/aggregate_benchmark_probes.py"
+      - "probe-ingest/**"
+      - "tests/test_*.py"
+      - "app.js"
+      - "index.html"
+      - "styles.css"
+      - ".github/workflows/provider-data-validation.yml"
+      - ".github/workflows/reliability-benchmark.yml"
+      - ".github/workflows/deploy-probe-ingest.yml"
+      - ".github/workflows/aggregate-probe-reports.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-provider-catalogue:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate provider catalogue
+        run: python scripts/validate_providers.py
+      - name: Run complete offline test suite
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Check JavaScript syntax
+        run: |
+          node --check app.js
+          node --check probe-ingest/worker.js
+          node --test probe-ingest/test_worker.mjs
+      - name: Compile Python scripts and tests
+        run: python -m compileall -q scripts tests

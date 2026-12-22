@@ -1,0 +1,65 @@
+name: Deploy independent probe ingestion Worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: "I approve deploying the separate probe-ingestion Worker (does not deploy the public directory)"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: ${{ inputs.confirm_deploy }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse deployment from main
+        run: |
+          if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
+            echo "Deploy this separate service from a review branch."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate Worker syntax and behavior
+        run: |
+          node --check probe-ingest/worker.js
+          node --test probe-ingest/test_worker.mjs
+      - name: Install Wrangler
+        run: npm install --global wrangler@4
+      - name: Install per-probe HMAC key registry
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PROBE_DEPLOY_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PROBE_REPORT_HMAC_KEYS: ${{ secrets.PROBE_REPORT_HMAC_KEYS }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          python - <<'PY'
+          import json, os
+          keys = json.loads(os.environ["PROBE_REPORT_HMAC_KEYS"])
+          assert isinstance(keys, dict) and keys
+          assert all(isinstance(k, str) and isinstance(v, str) and len(v) >= 32 for k, v in keys.items())
+          PY
+          printf '%s' "$PROBE_REPORT_HMAC_KEYS" | wrangler secret put PROBE_REPORT_HMAC_KEYS --config probe-ingest/wrangler.jsonc
+      - name: Install restricted GitHub storage token
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PROBE_DEPLOY_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PROBE_INGEST_GITHUB_TOKEN: ${{ secrets.PROBE_INGEST_GITHUB_TOKEN }}
+        run: |
+          test -n "$PROBE_INGEST_GITHUB_TOKEN"
+          printf '%s' "$PROBE_INGEST_GITHUB_TOKEN" | wrangler secret put GITHUB_TOKEN --config probe-ingest/wrangler.jsonc
+      - name: Deploy isolated ingestion Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PROBE_DEPLOY_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: wrangler deploy --config probe-ingest/wrangler.jsonc

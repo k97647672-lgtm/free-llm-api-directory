@@ -1,4 +1,4 @@
-const state={data:null,status:"all",lang:"en"};
+const state={data:null,status:"all",lang:"en",benchmarks:[]};
 const $=id=>document.getElementById(id);
 const translations={
  en:{navDirectory:"Directory",navCompare:"Compare",navStart:"Quick start",navConfig:"Config generator",navPlay:"Playground",eyebrow:"INDEPENDENT DEVELOPER RESOURCE",heroTitle:"Find a free LLM API.<br><em>Start building today.</em>",heroDesc:"Compare real free tiers, signup friction, model limits and ready-to-use endpoints — without digging through pricing pages.",searchPlaceholder:"Search providers, models, modalities…",modelsListed:"models listed",providersTracked:"providers tracked",updated:"Updated",alwaysFree:"RECURRING FREE ACCESS",alwaysFreeSub:"Free models and free tiers; quotas apply",noCard:"NO CARD REQUIRED",noCardSub:"Based on published signup requirements",formatsSub:"Popular coding tools supported",directoryTitle:"Browse free API providers",directoryDesc:"Filter by access type, cost and capabilities. Always verify live quotas before shipping.",lastRefresh:"Last refreshed",all:"All",freeModels:"Free models",freeTier:"Free tier",trial:"Trials",developerAccess:"Developer access",legacyRestricted:"Legacy / restricted",anyCard:"Any card requirement",noCardOpt:"No card",cardRequired:"Card required",anyModality:"Any modality",strictFree:"Recurring free access only",disclaimer:"Free access is not a promise of uptime or production capacity. Quotas, model IDs and signup checks can change without notice.",compareTitle:"Compare the details",compareDesc:"A quick view of the trade-offs that matter before you integrate.",quickTitle:"Quick start for beginners",quickDesc:"From zero to your first API call in a few minutes.",step1Title:"Choose a provider",step1Text:"Start with a free tier or free model. Check whether the provider requires billing details or identity verification.",step2Title:"Create an API key",step2Text:"Use the direct key link in the provider card. Treat the key like a password — never commit it to Git.",step3Title:"Set your endpoint",step3Text:"Copy the base URL and exact model ID. Most providers here support OpenAI-compatible chat completions.",step4Title:"Make a test call",step4Text:"Use the playground below or the provider's official SDK. Monitor quota and errors in its console.",configTitle:"Generate your tool config",configDesc:"Choose a coding tool and provider, then copy the settings. Replace the key placeholder locally.",toolLabel:"Coding tool",providerLabel:"Provider / model",keyLabel:"API key placeholder",keyHint:"This is only a placeholder in generated text. Do not paste a real secret here.",playTitle:"Private-key playground",playDesc:"Send a test prompt directly from your browser to an OpenAI-compatible endpoint.",browserOnly:"Browser only",privacyHint:"Your key is used only for this request in this tab. It is not sent to this directory's server or saved in local storage. The provider receives your prompt and key. Browser CORS restrictions may prevent some APIs from responding.",response:"RESPONSE",contributeTitle:"Keep the free AI ecosystem transparent.",contributeDesc:"Provider terms change. Update the structured data and submit a review so developers can make informed choices."},
@@ -10,6 +10,113 @@ function t(k){return (translations[state.lang]&&translations[state.lang][k])||tr
 function applyLang(){document.documentElement.lang=state.lang;document.querySelectorAll("[data-i18n]").forEach(el=>{let k=el.dataset.i18n;if(translations[state.lang]?.[k])el.innerHTML=translations[state.lang][k]});document.querySelectorAll("[data-i18n-placeholder]").forEach(el=>el.placeholder=t(el.dataset.i18nPlaceholder))}
 function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function allModels(){return state.data.providers.flatMap(p=>p.models.map(m=>({...m,provider:p})))}
+function contextTokens(value){const x=String(value||"").replace(/,/g,"").match(/([0-9]+(?:\.[0-9]+)?)\s*(k|m)?\s*tokens?/i);if(!x)return 0;const n=Number(x[1]);return x[2]?.toLowerCase()==="m"?n*1e6:x[2]?.toLowerCase()==="k"?n*1e3:n}
+function recommendationScore(m,profile,access){
+ let score=45,reasons=[],p=m.provider,recurring=["free_model","free_tier"].includes(m.accessType);
+ if(recurring){score+=18;reasons.push("recurring free access")}else if(m.accessType==="trial"||p.status==="trial"){score-=8;reasons.push("temporary trial access")}else if(m.accessType==="legacy_restricted"){score-=24;reasons.push("legacy or restricted listing")}
+ if(access==="recurring"&&!recurring)score-=100;
+ if(access==="no_card"&&/required/i.test(p.card))score-=18;
+ if(/required/i.test(p.card)){score-=4;reasons.push("payment method may be required")}
+ const date=Date.parse(state.data.lastRefreshed+"T00:00:00Z"),age=Number.isFinite(date)?Math.max(0,(Date.now()-date)/86400000):999;
+ if(age<=30){score+=10;reasons.push("catalogue reviewed recently")}else if(age<=90){score+=5;reasons.push("catalogue review within 90 days")}else{score-=8;reasons.push("catalogue review may be stale")}
+ if(/\d/.test(String(m.limits||""))&&!/varies|unknown|not published/i.test(m.limits)){score+=5;reasons.push("published limit information")}
+ const name=(m.name+" "+m.model+" "+m.id).toLowerCase(),mods=(m.modalities||[]).join(" ").toLowerCase();
+ if(profile==="coding"&&/code|coder|coding|dev|program/i.test(name)){score+=18;reasons.push("coding-oriented model name")}
+ if(profile==="reasoning"&&/reason|think|r1|o[0-9]|deepseek|glm/i.test(name)){score+=15;reasons.push("reasoning-oriented model name")}
+ if(profile==="long_context"&&contextTokens(m.context)>=128000){score+=22;reasons.push("published context of at least 128K")}
+ if(profile==="multimodal"&&/image|audio|video/i.test(mods)){score+=20;reasons.push("listed multimodal capability")}
+ if(profile==="general"&&/flash|instruct|chat|general/i.test(name)){score+=5;reasons.push("general-assistant naming signal")}
+ const measured=(state.benchmarks||[]).find(r=>r.providerId===p.id&&r.modelId===m.id)||null;
+ const measuredAt=measured?.lastTestedAt?Date.parse(measured.lastTestedAt):NaN;
+ const measuredFresh=Number.isFinite(measuredAt)&&(Date.now()-measuredAt)<=14*86400000;
+ const measuredComparable=!!measured&&measured.sampleCount>=15&&measuredFresh;
+ return {score:Math.max(0,Math.min(100,score)),reasons,measuredReliability:measured,measuredFresh,measuredComparable}
+}
+function renderRecommendations(){
+ if(!state.data)return;const profile=$("recommendationProfile").value,access=$("recommendationAccess").value;
+ const ranked=allModels().map(m=>({model:m,...recommendationScore(m,profile,access)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||(b.measuredComparable?(b.measuredReliability?.score??-1):-1)-(a.measuredComparable?(a.measuredReliability?.score??-1):-1)||a.model.provider.name.localeCompare(b.model.provider.name)).slice(0,5);
+ $("recommendationResults").innerHTML=ranked.length?ranked.map((x,i)=>{
+  const reliability=x.measuredReliability?('Measured reliability '+x.measuredReliability.score+'/100 · '+x.measuredReliability.confidence+' confidence · n='+x.measuredReliability.sampleCount+(x.measuredFresh?' · recent':' · stale')):'Reliability not measured';
+  const reliabilityClass=x.measuredComparable?'measured-reliability':'unmeasured-reliability';
+  return `<article class="recommendation-card"><div class="recommendation-rank">#${i+1} · WORKLOAD FIT ${x.score}/100</div><h3>${escapeHtml(x.model.name)}</h3><p class="recommendation-provider">${escapeHtml(x.model.provider.name)} · ${escapeHtml(x.model.accessLabel||x.model.accessType||"Access unclassified")}</p><p class="recommendation-model"><code>${escapeHtml(x.model.model)}</code></p><p class="recommendation-reliability ${reliabilityClass}">${escapeHtml(reliability)}</p><p class="recommendation-reasons">${escapeHtml(x.reasons.slice(0,3).join(" · ")||"Limited catalogue evidence; verify before choosing.")}</p><a href="${escapeHtml(x.model.provider.docsUrl)}" target="_blank" rel="noreferrer">Official documentation ↗</a></article>`;
+ }).join(""):`<div class="empty">No models match this access preference. Try a broader setting.</div>`;
+}
+
+async function loadReliabilityBenchmarks(){
+ const summary=$("benchmarkSummary"),results=$("benchmarkResults"),updated=$("benchmarkUpdated"),historyEl=$("benchmarkHistory");
+ try{
+  const response=await fetch("benchmarks/latest.json",{cache:"no-store"});
+  if(!response.ok)throw new Error("Benchmark snapshot unavailable");
+  const data=await response.json(),rows=Array.isArray(data.results)?data.results:[];
+  state.benchmarks=rows;
+  if(state.data)renderRecommendations();
+  let history={runs:[]};
+  try{const hr=await fetch("benchmarks/history.json",{cache:"no-store"});if(hr.ok)history=await hr.json()}catch(_){}
+  const runs=Array.isArray(history.runs)?history.runs:[];
+  const probeEl=$("probeAggregate");
+  if(probeEl){
+   try{
+    const pr=await fetch("benchmarks/probes/aggregate.json",{cache:"no-store"});
+    if(pr.ok){
+     const aggregate=await pr.json();
+     const models=Array.isArray(aggregate.models)?aggregate.models:[];
+     const multi=models.filter(model=>model.multiRegionSamplesPresent);
+     probeEl.innerHTML=multi.length?multi.map(model=>{
+      const regions=(model.regions||[]).map(region=>region.region+" (score "+region.scoreMedian+"/100; availability "+(region.availabilityMeanPct==null?"—":region.availabilityMeanPct+"%")+"; median latency "+(region.medianLatencyMedianMs==null?"—":region.medianLatencyMedianMs+" ms")+"; probes "+region.probeCount+")").join(" · ");
+      return '<div class="benchmark-history-row"><strong>'+escapeHtml(model.providerId+" / "+model.modelId)+'</strong><span>'+escapeHtml(String(model.regionCount))+' declared regions · '+escapeHtml(String(model.probeCount))+' independent probes · suite v'+escapeHtml(String(model.suiteVersion))+'<br>'+escapeHtml(regions)+'<br>Geography: unverified operator-declared labels</span></div>';
+     }).join(""):'<div class="empty">No model has independent probe samples across multiple declared regions yet.</div>';
+    }else{
+     probeEl.innerHTML='<div class="empty">No independent probe aggregate published yet. Deploy the separate ingestion Worker, run probes from independent hosts, then run the aggregation workflow.</div>';
+    }
+   }catch(_){
+    probeEl.innerHTML='<div class="empty">Independent probe aggregate is not available yet.</div>';
+   }
+  }
+
+  const healthEl=$("probeHealth");
+  if(healthEl){
+   try{
+    const healthResponse=await fetch("benchmarks/probes/health.json",{cache:"no-store"});
+    if(healthResponse.ok){
+     const health=await healthResponse.json();
+     const probes=Array.isArray(health.probes)?health.probes:[];
+     healthEl.innerHTML='<div class="benchmark-history-row"><strong>'+escapeHtml(String(health.healthyProbeCount||0))+' healthy · '+escapeHtml(String(health.staleProbeCount||0))+' stale</strong><span>'+escapeHtml(String(health.observedProbeCount||0))+' previously observed probes · stale threshold '+escapeHtml(String(health.staleAfterHours))+' hours</span></div>'+probes.map(probe=>'<div class="benchmark-history-row"><strong>'+escapeHtml(probe.probeId)+' · '+escapeHtml(probe.status)+'</strong><span>'+escapeHtml(probe.region)+' · last seen '+escapeHtml(probe.lastSeenAt)+' · '+escapeHtml(String(probe.ageHours))+' hours ago</span></div>').join("");
+    }else{
+     healthEl.innerHTML='<div class="empty">Probe health is not available until the first report aggregation.</div>';
+    }
+   }catch(_){
+    healthEl.innerHTML='<div class="empty">Probe health report is not available yet.</div>';
+   }
+  }
+  if(data.generatedAt)updated.textContent="Measured "+new Date(data.generatedAt).toLocaleString();
+  if(historyEl){
+   historyEl.innerHTML=runs.length?runs.slice(-6).reverse().map(run=>'<div class="benchmark-history-row"><strong>'+escapeHtml(new Date(run.generatedAt).toLocaleString())+'</strong><span>'+escapeHtml(String(run.results?.length||0))+' models · '+escapeHtml(run.runId||"run")+'</span></div>').join(""):'<div class="empty">No historical runs yet. Approved benchmark reports will appear here.</div>';
+  }
+  if(!rows.length){
+   summary.innerHTML='<div><strong>Not measured</strong><span>No authenticated benchmark has been run yet.</span></div>';
+   results.innerHTML='<div class="empty">No measured results yet. Models without measurements remain unranked. Configure the GitHub secret and manually approve a bounded run from a review branch.</div>';
+   return;
+  }
+  summary.innerHTML='<div><strong>'+escapeHtml(String(data.summary?.testedModels??rows.length))+'</strong><span>models tested</span></div><div><strong>'+escapeHtml(String(data.summary?.callsMade??"—"))+'</strong><span>API calls in this run</span></div><div><strong>'+escapeHtml(String(data.summary?.successfulModels??0))+'</strong><span>models with at least one successful call</span></div><div><strong>'+escapeHtml(String(data.method?.repeatsPerTask??"—"))+'</strong><span>repeats per task</span></div>';
+  results.innerHTML=rows.map((r,i)=>{
+   let previous=null;
+   for(let n=runs.length-1;n>=0;n--){
+    const run=runs[n];
+    if(run.runId===data.runId||run.suiteVersion!==(data.method?.suiteVersion))continue;
+    previous=(run.results||[]).find(x=>x.providerId===r.providerId&&x.modelId===r.modelId)||null;
+    if(previous)break;
+   }
+   const delta=previous&&Number.isFinite(Number(previous.score))?Number((r.score-previous.score).toFixed(1)):null;
+   const deltaLabel=delta===null?'No prior comparable run':(delta>0?'+':'')+delta+' points vs previous run';
+   const tasks=Object.entries(r.taskResults||{}).map(([key,value])=>key+': '+(value.passPct==null?'—':value.passPct+'%')).join(' · ');
+   const breakdown=Object.entries(r.scoreBreakdown||{}).map(([key,value])=>key+' '+value).join(' · ');
+   return '<article class="benchmark-card"><div class="recommendation-rank">#'+(i+1)+' · MEASURED SCORE</div><h3>'+escapeHtml(r.modelName||r.modelId)+'</h3><p class="recommendation-provider">'+escapeHtml(r.providerName||r.providerId)+' · '+escapeHtml(r.confidence||"low")+' confidence · n='+escapeHtml(String(r.sampleCount||0))+'</p><div class="benchmark-score">'+escapeHtml(String(r.score))+'<small>/100</small></div><p class="benchmark-delta">'+escapeHtml(deltaLabel)+'</p><dl><div><dt>Availability</dt><dd>'+escapeHtml(String(r.availabilityPct))+'%</dd></div><div><dt>Median latency</dt><dd>'+(r.medianLatencyMs==null?'—':escapeHtml(String(r.medianLatencyMs))+' ms')+'</dd></div><div><dt>p95 latency</dt><dd>'+(r.p95LatencyMs==null?'—':escapeHtml(String(r.p95LatencyMs))+' ms')+'</dd></div><div><dt>Protocol integrity</dt><dd>'+escapeHtml(String(r.protocolIntegrityPct))+'%</dd></div><div><dt>Task pass rate</dt><dd>'+escapeHtml(String(r.taskPassPct))+'%</dd></div></dl><p class="recommendation-reasons">Tasks: '+escapeHtml(tasks||"No task breakdown")+'</p><p class="recommendation-reasons">Score: '+escapeHtml(breakdown)+'</p><p class="recommendation-reasons">Last tested: '+escapeHtml(r.lastTestedAt||"unknown")+' · '+escapeHtml((r.errorClasses||[]).join(", ")||"No recorded errors")+'</p></article>';
+  }).join("");
+ }catch(error){
+  summary.innerHTML='<div><strong>Unavailable</strong><span>Could not load benchmark data.</span></div>';
+  results.innerHTML='<div class="empty">Benchmark results are currently unavailable. The provider directory and workload-fit recommendations remain available.</div>';
+ }
+}
 function render(){
  const q=$("search").value.toLowerCase(),card=$("cardFilter").value,mod=$("modalityFilter").value,strict=$("strictFree").checked;
  const providers=state.data.providers.filter(p=>{
@@ -23,6 +130,7 @@ function render(){
  $("alwaysFreeCount").textContent=models.filter(m=>["free_model","free_tier"].includes(m.accessType)).length;$("noCardCount").textContent=state.data.providers.filter(p=>/\bno\b.*\b(card|payment method|billing account)\b/i.test(p.card)).length;
  $("updatedAt").textContent=state.data.lastRefreshed;$("refreshDate").textContent=state.data.lastRefreshed;$("footerRefresh").textContent="Data refreshed "+state.data.lastRefreshed;
  $("compareTable").querySelector("tbody").innerHTML=models.map(m=>`<tr><td>${escapeHtml(m.provider.name)}<br><small>${escapeHtml(m.model)}</small></td><td>${escapeHtml(m.accessLabel||(m.free?"$0/token":"Trial / temporary"))}</td><td>${escapeHtml(m.provider.card)}</td><td>${escapeHtml(m.provider.phone)}</td><td>${escapeHtml(m.context)}</td><td>${escapeHtml(m.limits)}</td><td>${escapeHtml(m.modalities.join(", "))}</td></tr>`).join("");
+ renderRecommendations();
  populateSelects();
 }
 function populateSelects(){
@@ -59,15 +167,15 @@ curl "https://generativelanguage.googleapis.com/v1beta/models/${m.model}:generat
  else if(tool==="Open WebUI"){out=`# Admin Settings → Connections → OpenAI API\nAPI Base URL: ${p.baseUrl}\nAPI Key: ${key}\nModel ID: ${m.model}`;note="Configure an OpenAI-compatible connection in Open WebUI. Some providers require a trailing /chat/completions path; use the base URL shown by provider docs."}
  else if(tool==="OpenCode"){out=`// opencode.json\n{\n  "$schema": "https://opencode.ai/config.json",\n  "provider": {\n    "custom": {\n      "npm": "@ai-sdk/openai-compatible",\n      "name": "${p.name}",\n      "options": {\n        "baseURL": "${p.baseUrl}",\n        "apiKey": "${key}"\n      },\n      "models": {\n        "${m.model}": { "name": "${m.name}" }\n      }\n    }\n  },\n  "model": "custom/${m.model}"\n}`;note="OpenCode uses provider plugins/adapters. Confirm the provider ID and schema for your installed version."}
  else {out=`# OpenHuman adapter configuration (generic OpenAI-compatible connection)\nprovider: "${p.name}"\nbase_url: "${p.baseUrl}"\napi_key: "${key}"\nmodel: "${m.model}"\nprotocol: "openai-chat-completions"`;note="OpenHuman integrations can differ by distribution. Treat this as a generic adapter template and map fields to your installed build."}
- $("outputName").textContent=tool+" · settings";$("configOutput").textContent=out;$("configNote").textContent=note;
+ if(p.accountIdRequired)note+=" Replace {account_id} in the base URL with your Cloudflare Account ID. The API token also needs permission to use Workers AI.";$("outputName").textContent=tool+" · settings";$("configOutput").textContent=out;$("configNote").textContent=note;
 }
 $("generate").addEventListener("click",generateConfig);$("tool").addEventListener("change",generateConfig);$("configModel").addEventListener("change",generateConfig);$("keyPlaceholder").addEventListener("input",generateConfig);
-$("playProvider").addEventListener("change",()=>{let p=state.data.providers.find(x=>x.id===$("playProvider").value);let m=p?.models.find(x=>x.apiStyle==="openai");$("playModel").value=m?.model||"";});
+$("playProvider").addEventListener("change",()=>{let p=state.data.providers.find(x=>x.id===$("playProvider").value);let m=p?.models.find(x=>x.apiStyle==="openai");$("playModel").value=m?.model||"";const needsAccount=!!p?.accountIdRequired;$("playAccountIdLabel").hidden=!needsAccount;$("playAccountId").hidden=!needsAccount;$("playKey").placeholder=p?.apiKeyRequired===false?"Optional API key (free models work anonymously)":"Paste your API key";});
 $("runPrompt").addEventListener("click",async()=>{
- const p=state.data.providers.find(x=>x.id===$("playProvider").value),key=$("playKey").value.trim(),model=$("playModel").value.trim(),prompt=$("prompt").value;
- if(!key||!model||!prompt){$("playStatus").textContent="Add key, model and prompt";return}
+ const p=state.data.providers.find(x=>x.id===$("playProvider").value),key=$("playKey").value.trim(),model=$("playModel").value.trim(),prompt=$("prompt").value,accountId=$("playAccountId").value.trim();
+ if((p.apiKeyRequired!==false&&!key)||!model||!prompt||(p.accountIdRequired&&!accountId)){$("playStatus").textContent=p.accountIdRequired&&!accountId?"Add your Cloudflare Account ID, API token, model and prompt":(p.apiKeyRequired===false?"Add model and prompt":"Add key, model and prompt");return}
  $("runPrompt").disabled=true;$("playStatus").textContent="Sending…";$("responseText").textContent="";
- try{const r=await fetch(p.baseUrl.replace(/\/$/,"")+"/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model,messages:[{role:"user",content:prompt}],temperature:.7})});
+ try{const baseUrl=p.baseUrl.replace("{account_id}",encodeURIComponent(accountId)).replace(/\/$/,"");const r=await fetch(baseUrl+"/chat/completions",{method:"POST",headers:{...(key?{"Authorization":"Bearer "+key}:{}),"Content-Type":"application/json"},body:JSON.stringify({model,messages:[{role:"user",content:prompt}],temperature:.7})});
  const body=await r.json();if(!r.ok)throw new Error(body.error?.message||JSON.stringify(body));$("responseText").textContent=body.choices?.[0]?.message?.content||JSON.stringify(body,null,2);$("playStatus").textContent="HTTP "+r.status}
  catch(e){$("responseText").textContent="Request failed: "+e.message+"\n\nPossible causes: invalid key/model, quota exhausted, endpoint mismatch, or browser CORS policy. Try the provider's official playground or SDK.";$("playStatus").textContent="Error"}
  finally{$("runPrompt").disabled=false}
@@ -75,8 +183,10 @@ $("runPrompt").addEventListener("click",async()=>{
 document.querySelectorAll("[data-copy]").forEach(b=>b.addEventListener("click",()=>copyText($("curlCode").textContent,b)));
 $("copyConfig").addEventListener("click",()=>copyText($("configOutput").textContent,$("copyConfig")));
 function copyText(txt,btn){navigator.clipboard?.writeText(txt).then(()=>{let old=btn.textContent;btn.textContent="Copied ✓";setTimeout(()=>btn.textContent=old,1400)}).catch(()=>{btn.textContent="Select and copy"})}
+$("recommendationProfile").addEventListener("change",renderRecommendations);$("recommendationAccess").addEventListener("change",renderRecommendations);
 $("search").addEventListener("input",render);$("cardFilter").addEventListener("change",render);$("modalityFilter").addEventListener("change",render);$("strictFree").addEventListener("change",render);
 $("statusFilters").addEventListener("click",e=>{let b=e.target.closest("button[data-status]");if(!b)return;state.status=b.dataset.status;document.querySelectorAll("#statusFilters button").forEach(x=>x.classList.toggle("active",x===b));render()});
 $("language").addEventListener("change",e=>{state.lang=e.target.value;applyLang()});$("menu").addEventListener("click",()=>$("nav").classList.toggle("open"));
 document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("search").focus()}});
+loadReliabilityBenchmarks();
 fetch("providers.json").then(r=>{if(!r.ok)throw Error("Could not load providers.json");return r.json()}).then(d=>{state.data=d;render();applyLang()}).catch(e=>{$("providerGrid").innerHTML=`<div class="empty">${escapeHtml(e.message)}. Run this site through a local web server (not file://) so providers.json can load.</div>`});

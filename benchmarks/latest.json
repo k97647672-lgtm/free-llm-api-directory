@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": null,
+  "runMode": "not_run",
+  "summary": {
+    "testedModels": 0,
+    "successfulModels": 0,
+    "failedModels": 0
+  },
+  "results": [],
+  "notice": "No authenticated benchmark has been run yet. Unmeasured models are not ranked as reliable."
+}
