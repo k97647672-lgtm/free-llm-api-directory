@@ -1,4 +1,4 @@
-const state={data:null,status:"all",lang:"en"};
+const state={data:null,status:"all",lang:"en",benchmarks:[]};
 const $=id=>document.getElementById(id);
 const translations={
  en:{navDirectory:"Directory",navCompare:"Compare",navStart:"Quick start",navConfig:"Config generator",navPlay:"Playground",eyebrow:"INDEPENDENT DEVELOPER RESOURCE",heroTitle:"Find a free LLM API.<br><em>Start building today.</em>",heroDesc:"Compare real free tiers, signup friction, model limits and ready-to-use endpoints — without digging through pricing pages.",searchPlaceholder:"Search providers, models, modalities…",modelsListed:"models listed",providersTracked:"providers tracked",updated:"Updated",alwaysFree:"RECURRING FREE ACCESS",alwaysFreeSub:"Free models and free tiers; quotas apply",noCard:"NO CARD REQUIRED",noCardSub:"Based on published signup requirements",formatsSub:"Popular coding tools supported",directoryTitle:"Browse free API providers",directoryDesc:"Filter by access type, cost and capabilities. Always verify live quotas before shipping.",lastRefresh:"Last refreshed",all:"All",freeModels:"Free models",freeTier:"Free tier",trial:"Trials",developerAccess:"Developer access",legacyRestricted:"Legacy / restricted",anyCard:"Any card requirement",noCardOpt:"No card",cardRequired:"Card required",anyModality:"Any modality",strictFree:"Recurring free access only",disclaimer:"Free access is not a promise of uptime or production capacity. Quotas, model IDs and signup checks can change without notice.",compareTitle:"Compare the details",compareDesc:"A quick view of the trade-offs that matter before you integrate.",quickTitle:"Quick start for beginners",quickDesc:"From zero to your first API call in a few minutes.",step1Title:"Choose a provider",step1Text:"Start with a free tier or free model. Check whether the provider requires billing details or identity verification.",step2Title:"Create an API key",step2Text:"Use the direct key link in the provider card. Treat the key like a password — never commit it to Git.",step3Title:"Set your endpoint",step3Text:"Copy the base URL and exact model ID. Most providers here support OpenAI-compatible chat completions.",step4Title:"Make a test call",step4Text:"Use the playground below or the provider's official SDK. Monitor quota and errors in its console.",configTitle:"Generate your tool config",configDesc:"Choose a coding tool and provider, then copy the settings. Replace the key placeholder locally.",toolLabel:"Coding tool",providerLabel:"Provider / model",keyLabel:"API key placeholder",keyHint:"This is only a placeholder in generated text. Do not paste a real secret here.",playTitle:"Private-key playground",playDesc:"Send a test prompt directly from your browser to an OpenAI-compatible endpoint.",browserOnly:"Browser only",privacyHint:"Your key is used only for this request in this tab. It is not sent to this directory's server or saved in local storage. The provider receives your prompt and key. Browser CORS restrictions may prevent some APIs from responding.",response:"RESPONSE",contributeTitle:"Keep the free AI ecosystem transparent.",contributeDesc:"Provider terms change. Update the structured data and submit a review so developers can make informed choices."},
@@ -26,12 +26,20 @@ function recommendationScore(m,profile,access){
  if(profile==="long_context"&&contextTokens(m.context)>=128000){score+=22;reasons.push("published context of at least 128K")}
  if(profile==="multimodal"&&/image|audio|video/i.test(mods)){score+=20;reasons.push("listed multimodal capability")}
  if(profile==="general"&&/flash|instruct|chat|general/i.test(name)){score+=5;reasons.push("general-assistant naming signal")}
- return {score:Math.max(0,Math.min(100,score)),reasons}
+ const measured=(state.benchmarks||[]).find(r=>r.providerId===p.id&&r.modelId===m.id)||null;
+ const measuredAt=measured?.lastTestedAt?Date.parse(measured.lastTestedAt):NaN;
+ const measuredFresh=Number.isFinite(measuredAt)&&(Date.now()-measuredAt)<=14*86400000;
+ const measuredComparable=!!measured&&measured.sampleCount>=15&&measuredFresh;
+ return {score:Math.max(0,Math.min(100,score)),reasons,measuredReliability:measured,measuredFresh,measuredComparable}
 }
 function renderRecommendations(){
  if(!state.data)return;const profile=$("recommendationProfile").value,access=$("recommendationAccess").value;
- const ranked=allModels().map(m=>({model:m,...recommendationScore(m,profile,access)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||a.model.provider.name.localeCompare(b.model.provider.name)).slice(0,5);
- $("recommendationResults").innerHTML=ranked.length?ranked.map((x,i)=>`<article class="recommendation-card"><div class="recommendation-rank">#${i+1} · FIT ${x.score}/100</div><h3>${escapeHtml(x.model.name)}</h3><p class="recommendation-provider">${escapeHtml(x.model.provider.name)} · ${escapeHtml(x.model.accessLabel||x.model.accessType||"Access unclassified")}</p><p class="recommendation-model"><code>${escapeHtml(x.model.model)}</code></p><p class="recommendation-reasons">${escapeHtml(x.reasons.slice(0,3).join(" · ")||"Limited catalogue evidence; verify before choosing.")}</p><a href="${escapeHtml(x.model.provider.docsUrl)}" target="_blank" rel="noreferrer">Official documentation ↗</a></article>`).join(""):`<div class="empty">No models match this access preference. Try a broader setting.</div>`;
+ const ranked=allModels().map(m=>({model:m,...recommendationScore(m,profile,access)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||(b.measuredComparable?(b.measuredReliability?.score??-1):-1)-(a.measuredComparable?(a.measuredReliability?.score??-1):-1)||a.model.provider.name.localeCompare(b.model.provider.name)).slice(0,5);
+ $("recommendationResults").innerHTML=ranked.length?ranked.map((x,i)=>{
+  const reliability=x.measuredReliability?('Measured reliability '+x.measuredReliability.score+'/100 · '+x.measuredReliability.confidence+' confidence · n='+x.measuredReliability.sampleCount+(x.measuredFresh?' · recent':' · stale')):'Reliability not measured';
+  const reliabilityClass=x.measuredComparable?'measured-reliability':'unmeasured-reliability';
+  return `<article class="recommendation-card"><div class="recommendation-rank">#${i+1} · WORKLOAD FIT ${x.score}/100</div><h3>${escapeHtml(x.model.name)}</h3><p class="recommendation-provider">${escapeHtml(x.model.provider.name)} · ${escapeHtml(x.model.accessLabel||x.model.accessType||"Access unclassified")}</p><p class="recommendation-model"><code>${escapeHtml(x.model.model)}</code></p><p class="recommendation-reliability ${reliabilityClass}">${escapeHtml(reliability)}</p><p class="recommendation-reasons">${escapeHtml(x.reasons.slice(0,3).join(" · ")||"Limited catalogue evidence; verify before choosing.")}</p><a href="${escapeHtml(x.model.provider.docsUrl)}" target="_blank" rel="noreferrer">Official documentation ↗</a></article>`;
+ }).join(""):`<div class="empty">No models match this access preference. Try a broader setting.</div>`;
 }
 
 async function loadReliabilityBenchmarks(){
@@ -39,7 +47,7 @@ async function loadReliabilityBenchmarks(){
  try{
   const response=await fetch("benchmarks/latest.json",{cache:"no-store"});
   if(!response.ok)throw new Error("Benchmark snapshot unavailable");
-  const data=await response.json(),rows=Array.isArray(data.results)?data.results:[];
+  const data=await response.json(),rows=Array.isArray(data.results)?data.results:[];\n  state.benchmarks=rows;\n  if(state.data)renderRecommendations();
   let history={runs:[]};
   try{const hr=await fetch("benchmarks/history.json",{cache:"no-store"});if(hr.ok)history=await hr.json()}catch(_){}
   const runs=Array.isArray(history.runs)?history.runs:[];
