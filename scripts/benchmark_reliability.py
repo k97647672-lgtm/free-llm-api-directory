@@ -26,6 +26,18 @@ HISTORY = ROOT / "benchmarks" / "history.json"
 ARCHIVE = ROOT / "benchmarks" / "history"
 SUITE_FILE = ROOT / "benchmarks" / "task_suites" / "default.json"
 SUPPORTED_EVALUATORS = {"exact", "number", "json"}
+# Code-reviewed host allowlist: never derive credential destinations from the catalogue.
+TRUSTED_BENCHMARK_HOSTS = {
+    "google-ai-studio": {"generativelanguage.googleapis.com"},
+    "openrouter": {"openrouter.ai"},
+    "groq": {"api.groq.com"},
+    "cerebras": {"api.cerebras.ai"},
+    "nvidia": {"integrate.api.nvidia.com"},
+    "cloudflare-workers-ai": {"api.cloudflare.com"},
+    "cohere": {"api.cohere.ai"},
+    "kilo-ai-gateway": {"ai-gateway.kilo.ai"},
+    "alibaba-model-studio": {"dashscope-intl.aliyuncs.com"},
+}
 
 
 def load_task_suite(path: Path = SUITE_FILE) -> dict[str, Any]:
@@ -121,15 +133,33 @@ def eligible_models(catalogue: dict[str, Any], credentials: dict[str, dict[str, 
 
 
 def provider_base_url(provider: dict[str, Any], model: dict[str, Any], auth: dict[str, str]) -> str:
-    base = str(model.get("baseUrl") or provider.get("baseUrl") or "").rstrip("/")
+    """Resolve a catalogue endpoint only on a code-reviewed provider hostname."""
+    allowed_hosts = TRUSTED_BENCHMARK_HOSTS.get(provider.get("id"))
+    if not allowed_hosts:
+        raise ValueError("provider is not approved for credentialed benchmarking")
+    provider_base = str(provider.get("baseUrl") or "").rstrip("/")
+    model_base = str(model.get("baseUrl") or provider_base).rstrip("/")
+    trusted = urlparse(provider_base)
+    parsed = urlparse(model_base)
+    if (trusted.scheme != "https" or not trusted.hostname or trusted.username or trusted.password
+            or trusted.port not in (None, 443) or trusted.query or trusted.fragment
+            or trusted.hostname.lower() not in allowed_hosts):
+        raise ValueError("provider baseUrl is not approved")
+    trusted_path = trusted.path.rstrip("/")
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+            or parsed.port not in (None, 443) or parsed.query or parsed.fragment
+            or parsed.hostname.lower() not in allowed_hosts
+            or "." not in parsed.hostname or parsed.hostname.lower() in {"localhost", "localhost.localdomain"}
+            or (trusted_path and parsed.path.rstrip("/") != trusted_path
+                and not parsed.path.startswith(trusted_path + "/"))):
+        raise ValueError("model endpoint host or path is not approved for this provider")
     if provider.get("accountIdRequired"):
         if not auth.get("account_id"):
             raise ValueError("missing account identifier")
-        base = base.replace("{account_id}", quote(auth["account_id"], safe=""))
-    parsed = urlparse(base)
-    if parsed.scheme != "https" or not parsed.hostname or "{account_id}" in base:
-        raise ValueError("provider endpoint must be a complete HTTPS URL")
-    return base
+        model_base = model_base.replace("{account_id}", quote(auth["account_id"], safe=""))
+    if "{account_id}" in model_base:
+        raise ValueError("provider endpoint contains an unresolved account identifier")
+    return model_base
 
 
 class NoRedirectHandler(urllib.request.HTTPRedirectHandler):

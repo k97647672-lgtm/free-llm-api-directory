@@ -1,3 +1,4 @@
+import { readBoundedJson } from "./http.js";
 const SESSION_COOKIE = "__Host-llm_session";
 const SESSION_SECONDS = 60 * 60 * 24 * 7;
 const MAX_BODY_BYTES = 8 * 1024;
@@ -73,13 +74,7 @@ function config(env) {
     appOrigin: app.origin, rateLimitSecret: env.AUTH_RATE_LIMIT_SECRET };
 }
 async function readJson(request) {
-  const type = request.headers.get("content-type") || "";
-  if (!type.toLowerCase().includes("application/json")) return null;
-  const length = Number(request.headers.get("content-length") || 0);
-  if (length > MAX_BODY_BYTES) return null;
-  const raw = await request.text();
-  if (encoder.encode(raw).byteLength > MAX_BODY_BYTES) return null;
-  try { return JSON.parse(raw); } catch { return null; }
+  return readBoundedJson(request, MAX_BODY_BYTES);
 }
 function validEmail(email) {
   return typeof email === "string" && email.length <= 254 &&
@@ -127,28 +122,34 @@ async function createLocalSession(cfg, issuer, user) {
     typeof user.verifiedAt === "string" && user.verifiedAt.length > 0
     ? user : verifiedUser(user);
   if (!principal) throw new Error("Verified identity required");
-  const accountId = crypto.randomUUID();
-  await cfg.db.prepare(
-    `INSERT INTO accounts (id, auth_issuer, auth_subject, email, email_verified_at)
-     VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(auth_issuer, auth_subject) DO UPDATE SET
-       email = excluded.email,
-       email_verified_at = excluded.email_verified_at,
-       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
-  ).bind(accountId, issuer, principal.id, principal.email, principal.verifiedAt).run();
+  const rawToken = randomToken(32);
+  const tokenHash = await sha256(rawToken);
+  const sessionId = crypto.randomUUID();
+  const expiresAt = plusSeconds(SESSION_SECONDS);
+
+  // D1 batch is transactional: the account upsert and session insert either
+  // both commit or both roll back. The SELECT in the INSERT uses the canonical
+  // account id even when the unique identity already existed.
+  await cfg.db.batch([
+    cfg.db.prepare(
+      `INSERT INTO accounts (id, auth_issuer, auth_subject, email, email_verified_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(auth_issuer, auth_subject) DO UPDATE SET
+         email = excluded.email,
+         email_verified_at = excluded.email_verified_at,
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
+    ).bind(crypto.randomUUID(), issuer, principal.id, principal.email, principal.verifiedAt),
+    cfg.db.prepare(
+      `INSERT INTO sessions (id, account_id, session_token_hash, expires_at)
+       SELECT ?, id, ?, ? FROM accounts
+       WHERE auth_issuer = ? AND auth_subject = ?`
+    ).bind(sessionId, tokenHash, expiresAt, issuer, principal.id)
+  ]);
 
   const account = await cfg.db.prepare(
     "SELECT id, email, email_verified_at FROM accounts WHERE auth_issuer = ? AND auth_subject = ? LIMIT 1"
   ).bind(issuer, principal.id).first();
-  if (!account?.id) throw new Error("Account creation failed");
-
-  await cfg.db.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(nowIso()).run();
-  const rawToken = randomToken(32);
-  const tokenHash = await sha256(rawToken);
-  const sessionId = crypto.randomUUID();
-  await cfg.db.prepare(
-    "INSERT INTO sessions (id, account_id, session_token_hash, expires_at) VALUES (?, ?, ?, ?)"
-  ).bind(sessionId, account.id, tokenHash, plusSeconds(SESSION_SECONDS)).run();
+  if (!account?.id || !account.email_verified_at) throw new Error("Account creation failed");
   return { rawToken, account: { id: account.id, email: account.email, emailVerified: true } };
 }
 async function setSession(requestId, cfg, session) {
@@ -190,9 +191,25 @@ async function enforceRateLimit(request, cfg, action, limit) {
        expires_at = CASE WHEN auth_rate_limits.expires_at <= ? THEN excluded.expires_at ELSE auth_rate_limits.expires_at END
      RETURNING request_count`
   ).bind(keyHash, expires, now, now).first();
-  await cfg.db.prepare("DELETE FROM auth_rate_limits WHERE expires_at <= ?").bind(now).run();
   return Number.isSafeInteger(row?.request_count) && row.request_count <= limit;
 }
+export async function enforceAccountRateLimit(env, accountId, action, limit) {
+  const cfg = config(env);
+  if (typeof accountId !== "string" || !accountId) return false;
+  const keyHash = await hmacSha256(action + "|account:" + accountId, cfg.rateLimitSecret);
+  const now = nowIso();
+  const expires = plusSeconds(15 * 60);
+  const row = await cfg.db.prepare(
+    `INSERT INTO auth_rate_limits (key_hash, request_count, expires_at)
+     VALUES (?, 1, ?)
+     ON CONFLICT(key_hash) DO UPDATE SET
+       request_count = CASE WHEN auth_rate_limits.expires_at <= ? THEN 1 ELSE auth_rate_limits.request_count + 1 END,
+       expires_at = CASE WHEN auth_rate_limits.expires_at <= ? THEN excluded.expires_at ELSE auth_rate_limits.expires_at END
+     RETURNING request_count`
+  ).bind(keyHash, expires, now, now).first();
+  return Number.isSafeInteger(row?.request_count) && row.request_count <= limit;
+}
+
 async function handleSignup(request, env, cfg, requestId) {
   if (!originAllowed(request, cfg.appOrigin)) return json({ error: { code: "origin_not_allowed" } }, 403, requestId);
   if (!await enforceRateLimit(request, cfg, "signup", 5)) return json({ error: { code: "try_later", message: "Please wait before trying again." } }, 429, requestId);
@@ -208,8 +225,15 @@ async function handleSignup(request, env, cfg, requestId) {
     });
   if (response.status === 429) return json({ error: { code: "try_later", message: "Please wait before trying again." } }, 429, requestId);
   if (response.status >= 500) return json({ error: { code: "identity_unavailable", message: "Registration is temporarily unavailable." } }, 503, requestId);
-  if (response.ok && (typeof signupResult?.access_token === "string" || typeof signupResult?.session?.access_token === "string")) {
-    return json({ error: { code: "email_confirmation_required", message: "Email confirmation is not enabled for this identity project. Registration is temporarily unavailable." } }, 503, requestId);
+  if (response.ok) {
+    const signupToken = typeof signupResult?.access_token === "string" ? signupResult.access_token
+      : typeof signupResult?.session?.access_token === "string" ? signupResult.session.access_token : null;
+    if (signupToken) {
+      const user = await userFromAccessToken(cfg, signupToken);
+      if (!user) return json({ error: { code: "email_not_verified", message: "Confirm your email before signing in." } }, 403, requestId);
+      const session = await createLocalSession(cfg, cfg.supabase + "/auth/v1", user);
+      return setSession(requestId, cfg, session);
+    }
   }
   if (response.status >= 400) return json({ error: { code: "invalid_signup", message: "The registration details could not be accepted." } }, 400, requestId);
   return json({ ok: true, message: "If registration can proceed, a verification email will be sent. Open the link in that email to verify your address before signing in." }, 202, requestId);
@@ -255,6 +279,42 @@ async function handleLogout(request, cfg, requestId) {
   }
   return json({ ok: true }, 200, requestId, { "set-cookie": clearCookie(SESSION_COOKIE) });
 }
+async function bearerAccount(request, cfg, requiredScope) {
+  const authorization = request.headers.get("authorization") || "";
+  const match = authorization.match(/^Bearer (llm_[A-Za-z0-9_-]{40,64})$/);
+  if (!match || !requiredScope) return null;
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(match[1]));
+  const tokenHash = new Uint8Array(digest);
+  const row = await cfg.db.prepare(
+    "SELECT t.id AS token_id, t.scopes_json, a.id, a.email, a.email_verified_at FROM api_tokens t JOIN accounts a ON a.id = t.account_id WHERE t.token_hash = ? AND t.revoked_at IS NULL LIMIT 1"
+  ).bind(tokenHash).first();
+  if (!row?.id || !row.email_verified_at) return null;
+  let scopes;
+  try { scopes = JSON.parse(row.scopes_json); } catch { return null; }
+  if (!Array.isArray(scopes) || !scopes.includes(requiredScope)) return null;
+  await cfg.db.prepare("UPDATE api_tokens SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL")
+    .bind(nowIso(), row.token_id).run();
+  return { id: row.id, email: row.email, emailVerified: true, authMethod: "api_token", tokenId: row.token_id };
+}
+export async function getSessionAccount(request, env) {
+  const cfg = config(env);
+  return requireSession(request, cfg);
+}
+export async function getAuthenticatedAccount(request, env, requiredScope) {
+  const cfg = config(env);
+  const session = await requireSession(request, cfg);
+  if (session) return { ...session, authMethod: "session" };
+  return bearerAccount(request, cfg, requiredScope);
+}
+export function hasValidMutationOrigin(request, env) {
+  try {
+    const appOrigin = new URL(env.APP_ORIGIN).origin;
+    return originAllowed(request, appOrigin);
+  } catch {
+    return false;
+  }
+}
+
 async function handleMe(request, cfg, requestId) {
   const account = await requireSession(request, cfg);
   if (!account) return json({ error: { code: "unauthenticated" } }, 401, requestId);

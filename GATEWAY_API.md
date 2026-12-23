@@ -1,8 +1,8 @@
-# Public gateway API and platform foundation
+# Gateway API
 
-## Phase 1 — Public read-only API
+All endpoints are served by the existing Cloudflare Worker. The current directory, static assets and public catalogue remain intact.
 
-The Cloudflare Worker exposes read-only endpoints backed by the existing reviewed `providers.json` catalogue. No provider credentials are accepted or stored by an HTTP endpoint.
+## Public endpoints
 
 ### `GET /api/v1/health`
 
@@ -10,90 +10,174 @@ Returns service identity and API version. It does not expose environment binding
 
 ### `GET /api/v1/providers`
 
-Returns the existing provider catalogue with its `lastRefreshed` value and provider count. Responses are publicly cacheable for five minutes.
+Returns the reviewed `providers.json` catalogue with its `lastRefreshed` value and provider count. Responses are publicly cacheable for five minutes.
 
 ### `GET /api/v1/models`
 
-Returns a flattened view of catalogue models. Each model includes `providerId` and `providerName` in addition to the existing model fields. The endpoint does not claim that a model is accessible with a particular key or that its use is free.
+Returns a flattened view of catalogue models, including `providerId` and `providerName`. Listing a model does not prove that a user's provider credential can invoke it or that its use is free.
 
-### Response and error behavior
+## Platform account
+
+Supabase Auth provides email/password identity. The Worker creates a separate opaque platform session only after verifying the Supabase identity and confirmed email.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| POST | `/api/v1/auth/signup` | Request email/password registration |
+| POST | `/api/v1/auth/email/complete` | Complete the email-confirmation flow |
+| POST | `/api/v1/auth/login` | Sign in with a verified email/password |
+| GET | `/api/v1/auth/me` | Return the current platform account |
+| POST | `/api/v1/auth/logout` | Revoke the current platform session |
+
+Browser sessions use a Secure, HttpOnly, SameSite=Lax `__Host-` cookie. Only a SHA-256 hash of the opaque session token is stored in D1.
+
+## Provider credential vault
+
+These routes require an authenticated platform account. Browser cookie mutations require an exact same-origin `Origin` header. API-token calls use the relevant bearer-token scope and do not rely on browser cookies.
+
+| Method | Route | Required authorization |
+| --- | --- | --- |
+| GET | `/api/v1/keys` | Session or `keys:read` token |
+| POST | `/api/v1/keys` | Session or `keys:write` token |
+| PUT | `/api/v1/keys/:id` | Session or `keys:write` token |
+| POST | `/api/v1/keys/:id/check` | Session or `keys:write` token; one explicit provider request |
+| DELETE | `/api/v1/keys/:id` | Session or `keys:write` token |
+
+The request body for creating a key is:
+
+```json
+{
+  "providerId": "groq",
+  "label": "My Groq key",
+  "apiKey": "provider-secret"
+}
+```
+
+- `providerId` must match a provider in the reviewed catalogue. The client cannot supply an upstream URL.
+- Credentials are encrypted in the Worker using AES-256-GCM envelope encryption before being written to D1.
+- Each credential receives a random DEK; the DEK is wrapped by a versioned Worker-secret KEK.
+- The API returns only key metadata. It never returns a stored provider credential or ciphertext.
+- List operations return only the authenticated account's metadata. Update and delete SQL statements include both key ID and authenticated owner ID.
+- Each account may store up to 100 provider credentials. Each request body is bounded.
+- The key CRUD routes do not expose plaintext credentials or execute upstream requests; use the separate explicit check and inference routes described below.
+
+
+### Explicit provider access check
+
+`POST /api/v1/keys/:id/check` accepts:
+
+```json
+{
+  "modelId": "openai/gpt-oss-120b",
+  "acknowledgeCharges": true
+}
+```
+
+- The model ID must match a model in that provider's reviewed catalogue.
+- `acknowledgeCharges: true` is mandatory because a provider may charge for the request even when the catalogue describes a free tier.
+- The Worker constructs the upstream URL from the provider's reviewed base URL and a code-owned hostname allowlist. No user-supplied URL or header is accepted.
+- The check sends one small fixed prompt, with a 16-token output cap, a 10-second timeout, a 64 KiB response limit, no redirects and no retries.
+- Only a normalized result, status, latency and verification timestamp are returned. Raw provider response bodies and credentials are never returned or logged.
+- A successful check proves only that one request worked at that time. It does not establish free access, quota, future availability or production suitability.
+- Current supported adapters are Google AI Studio, OpenRouter, Groq, Cerebras, NVIDIA, Cohere, Kilo AI Gateway and Alibaba Model Studio. Cloudflare Workers AI remains unsupported by this check until its account identifier can be stored and handled as a separate verified field.
+
+## Inference endpoint (opt-in, non-streaming)
+
+### `POST /api/v1/chat/completions`
+
+This route is disabled unless the Worker runtime variable `INFERENCE_ENABLED=true` is explicitly set. It requires a browser session or a bearer token with `inference:invoke`.
+
+Example request:
+
+```json
+{
+  "providerId": "groq",
+  "modelId": "openai/gpt-oss-120b",
+  "keyId": "11111111-1111-4111-8111-111111111111",
+  "messages": [{ "role": "user", "content": "Hello" }],
+  "max_tokens": 256,
+  "temperature": 0.7,
+  "stream": false,
+  "acknowledgeCharges": true
+}
+```
+
+- The caller explicitly selects the provider, exact catalogue model and owned provider-key record. The key lookup is account-scoped.
+- `acknowledgeCharges: true` is mandatory. The provider may charge for any request; the directory does not guarantee free access.
+- Only OpenAI-compatible and Google AI Studio adapters in the reviewed hostname allowlist are accepted. The endpoint does not accept arbitrary URLs, headers, provider fallbacks or client-supplied provider credentials.
+- Streaming is rejected. Requests are bounded to 20 messages, 20,000 total message characters, 512 output tokens and a 20-second timeout. Upstream responses are capped at 1 MiB.
+- The Worker makes one upstream request, follows no redirects, performs no retries and does not fail over to another model or provider.
+- Provider error bodies and credentials are never returned. The response uses an OpenAI-compatible non-streaming completion shape.
+- Usage is stored in the additive `0002_usage_events.sql` ledger using only account/token/key/provider/model IDs, normalized status, latency and upstream-reported token counts. Prompts, completions and credentials are never stored. If usage persistence fails after a successful upstream response, the completion is still returned with `x-usage-recorded: false` to avoid encouraging a duplicate billable retry.
+- Rate limits currently apply per account (30 requests per 15 minutes) and per API token (20 per 15 minutes). Add the Cloudflare edge rules in `CLOUDFLARE_EDGE_SECURITY.md` as an additional layer.
+
+The D1 migration `migrations/0002_usage_events.sql` must be applied before enabling inference. The feature flag remains off by default. Provider-specific free-tier, quota and cost information is not inferred from a successful completion.
+
+## Platform API tokens
+
+Only a browser session can create, list, update or revoke API tokens. Tokens are shown once at creation; D1 stores only the SHA-256 digest.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| GET | `/api/v1/tokens` | List token metadata |
+| POST | `/api/v1/tokens` | Create a scoped token |
+| PUT | `/api/v1/tokens/:id` | Update token label/scopes |
+| DELETE | `/api/v1/tokens/:id` | Revoke a token |
+
+Allowed scopes are currently `keys:read`, `keys:write` and `inference:invoke`. Tokens are account-scoped, revocable, and capped at 20 active tokens per account. A token cannot create or manage other tokens. The `inference:invoke` scope is available, but the inference route remains disabled unless `INFERENCE_ENABLED=true` is configured after migration and preview validation.
+
+Example create request:
+
+```json
+{
+  "label": "CLI access",
+  "scopes": ["keys:read", "keys:write"]
+}
+```
+
+The response contains the new `secret` once. Store it securely; it cannot be retrieved later. Send it as `Authorization: Bearer <token>` to the provider-key routes.
+
+## Encryption keyring and rotation
+
+The Worker reads two secret/variable values:
+
+- `PROVIDER_KEY_ENCRYPTION_KEYS`: JSON object mapping positive integer versions to base64-encoded 32-byte random KEKs. Keep every old version needed to decrypt existing rows.
+- `PROVIDER_KEY_ACTIVE_VERSION`: the version used for new credentials and the target for rotation.
+
+For example, the *shape only* is:
+
+```json
+{"1":"<base64-encoded-32-byte-random-key>","2":"<base64-encoded-32-byte-random-key>"}
+```
+
+Never use the placeholders as keys. Generate independent cryptographically random values and store the JSON map as a Cloudflare Worker secret, not in source control or a plain `vars` entry.
+
+The hourly Cron Trigger rotates at most 20 existing credential envelopes per run. It decrypts and re-encrypts each credential in Worker memory, updates only the same owner/key row and advances its encryption version. Keep the old KEKs configured until the D1 count of rows on each old version reaches zero and the rotation is verified. Only then may the retired key be removed. If a required old key is absent, rotation fails closed and does not update that row.
+
+## Response and error behavior
 
 - JSON responses include an `x-request-id` for support correlation.
-- Non-GET methods return `405 method_not_allowed`.
+- Public read routes reject unsupported methods with `405 method_not_allowed`.
 - Unknown API routes return `404 not_found`.
-- Missing, oversized, malformed or unavailable catalogue data returns a generic `503 catalogue_unavailable` response.
-- Raw asset errors and stack traces are not returned.
+- Catalogue failures return a generic `503 catalogue_unavailable`.
+- Credential/token errors never include raw provider secrets, encryption key material, upstream error bodies or stack traces.
 - Other site routes continue to be served by Workers Static Assets.
 
-## Phase 2 — Key-vault foundation (not yet enabled over HTTP)
+## Not yet implemented
 
-This phase adds the data and cryptographic foundations only. Public self-service registration is the approved product direction, but this PR deliberately does **not** expose key CRUD routes or accept credentials from browsers until an OIDC identity provider, secure sessions, CSRF protection and owner authorization are implemented and tested.
+- Provider-specific credential verification/check routes.
+- Model availability and quota checks per user's own provider credential.
+- Automatic model routing, paid fallback and failover; callers currently pin one provider and model.
+- Usage dashboards, spend budgets and provider quota/billing reconciliation.
+- Automatic model routing, failover and streaming.
+- Cloudflare edge WAF/rate-limit policy.
 
-### D1 schema
+Do not treat provider-key storage or a single successful check as proof of free access or quota. The inference endpoint remains disabled until the usage migration, keyring configuration and live preview integration tests have been completed.
 
-Migration `migrations/0001_platform_identity_and_provider_keys.sql` defines:
+## Tests
 
-- `accounts`: stable internal account IDs mapped to an external authentication issuer and subject.
-- `sessions`: revocable browser sessions with token hashes only.
-- `api_tokens`: token hashes only; no plaintext platform bearer tokens.
-- `provider_keys`: owner-scoped encrypted envelopes, provider IDs and labels.
-
-The schema uses foreign keys and account-scoped indexes. It contains no plaintext provider key column.
-
-### Credential encryption
-
-`platform/credential-vault.js` implements AES-256-GCM envelope encryption using Web Crypto:
-
-- Each credential gets a fresh random 256-bit data-encryption key (DEK).
-- The credential is encrypted with a fresh 96-bit nonce.
-- The DEK is separately wrapped with a 256-bit key-encryption key (KEK) supplied at runtime from a Worker secret binding.
-- Authenticated additional data binds both encryption operations to the account ID, credential record ID and key version.
-- The utility returns ciphertext and envelope metadata only; it does not persist, log, or return the plaintext after encryption.
-- Decryption requires the same owner ID, record ID and key version.
-
-The KEK must be a base64-encoded 32-byte random value held only as a Worker secret. Never put it in source control, `vars`, D1, browser code or logs. The current utility supports one supplied key version per operation; a versioned keyring/rotation workflow remains future work and must be completed before production credential storage.
-
-### Not enabled yet
-
-- The `free-llm-platform-db` D1 database has been provisioned, and migration `0001_platform_identity_and_provider_keys.sql` has already been applied and verified in that database.
-- The `PLATFORM_DB` binding is declared in `wrangler.jsonc` using the existing database name and ID. It becomes available to the production Worker after the Worker runtime configuration is merged and deployed.
-- Supabase Auth is selected for email/password identity. Email confirmation is required; Google sign-in is not used.
-- No API token issuance, provider-key CRUD, provider access verification, provider proxy or inference endpoint is active yet.
-- Do not send real provider credentials to this service yet.
-
-### Resource setup (manual, when approved)
-
-After selecting the authentication model and confirming the target Cloudflare account/environment:
-
-1. Confirm the existing `PLATFORM_DB` binding in `wrangler.jsonc` points to `free-llm-platform-db`; do not create another database or reapply the migration.
-2. Merge and deploy the Worker runtime only after explicit approval.
-3. Configure the Supabase URL, publishable key, app origin and HMAC rate-limit secret as Worker environment values/secrets.
-4. Test the complete email-confirmation, login, session-introspection and logout lifecycle in a preview environment.
-5. Before enabling provider-key writes, create and store a fresh 32-byte KEK as a Worker secret, implement keyring rotation and test owner-scoped authorization.
-
-No database or secret provisioning is performed by this PR.
-
-## Local tests
-
-Run:
+Run locally with:
 
 ```bash
 node --test gateway/*.test.mjs platform/*.test.mjs
+python -m unittest discover -s tests -p 'test_*.py'
 ```
-
-The gateway source, platform source, migrations and tests are excluded from public static assets.
-
-
-## Public account authentication (implemented, configuration required)
-
-The Worker now routes these same-origin account endpoints to the Supabase Auth adapter:
-
-- `POST /api/v1/auth/signup`
-- `POST /api/v1/auth/login`
-- `POST /api/v1/auth/email/complete`
-- `GET /api/v1/auth/me`
-- `POST /api/v1/auth/logout`
-
-The static site includes an account dialog for email/password registration and sign-in only. Supabase's default Confirm signup email template is retained. After Supabase verifies the email, it redirects to the configured site origin with a short-lived access token in the URL fragment. The browser removes the fragment from the address bar and forwards the access token to the Worker; the Worker independently checks the confirmed identity before creating a platform session. Google OAuth, custom email templates, custom SMTP and a custom domain are not required for initial testing. Session tokens are opaque, stored only as SHA-256 hashes in D1, and issued in secure HttpOnly cookies.
-
-These routes intentionally fail closed until the Worker runtime is deployed and the Supabase project values and Worker secrets are configured. See `AUTHENTICATION.md` for the email-only setup and deployment checklist. Custom SMTP and a custom domain are deferred for initial testing; configure a verified sender before public launch. Do not send real provider API keys until the auth flow and preview security tests are complete.

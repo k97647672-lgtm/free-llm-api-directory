@@ -40,7 +40,7 @@ The existing probe-ingestion Worker remains a separate service. Its GitHub write
 - Encrypt provider credentials before persistence using AES-GCM with a random per-record data-encryption key (DEK); wrap the DEK with a Cloudflare Worker secret-backed key-encryption key (KEK).
 - Store ciphertext, nonce, wrapped DEK, key version, provider ID, owner ID, label and timestamps. Never store plaintext provider keys.
 - Decrypt only inside the Worker immediately before an upstream request. Never return plaintext keys to the browser or include them in logs, traces, errors, analytics, Git, or usage records.
-- Support key rotation by versioning the KEK and rewrapping DEKs; do not require exposing existing plaintext keys.
+- Support key rotation by versioning the KEK and re-encrypting stored envelopes in bounded Worker Cron batches; do not require exposing existing plaintext keys.
 - Require an authenticated owner context for every key read, update, delete, test and use operation. Do not rely on an unguessable record ID as authorization.
 
 ### Authentication and authorization
@@ -76,11 +76,11 @@ All routes are versioned under `/api/v1`. Authentication is required except for 
 | `POST /api/v1/keys` | Validate and encrypt a provider credential |
 | `DELETE /api/v1/keys/:id` | Delete an owned credential |
 | `POST /api/v1/keys/:id/check` | Explicit, bounded provider-specific access check |
-| `GET /api/v1/models` | Models available under the caller's policy and verified key scope |
-| `POST /api/v1/chat/completions` | OpenAI-compatible chat completion with policy-aware routing |
-| `GET /api/v1/usage` | Caller-scoped usage and normalized error summaries |
+| `GET /api/v1/models` | Public flattened provider catalogue; not an account-specific access guarantee |
+| `POST /api/v1/chat/completions` | Opt-in, non-streaming completion pinned to one caller-selected provider, model and owned key |
+| `GET /api/v1/usage` | Planned usage summary endpoint; not implemented |
 
-The first implementation should ship health and provider catalogue reads, then authenticated key management. The chat endpoint must not become active until authentication, encrypted credential storage, model policy, request limits and audit-safe logging are tested together.
+The current code includes authenticated key/token management, explicit provider checks and an opt-in single-model chat endpoint. The inference feature flag remains off until the additive usage migration, keyring configuration and live preview security tests are complete.
 
 ## Provider adapter contract
 
@@ -105,11 +105,10 @@ No client-supplied base URL, arbitrary headers, redirect following, or unbounded
 
 ### Phase 1 — API foundation
 
-- Add a dedicated gateway Worker module and local test harness.
-- Add `/api/v1/health` and read-only provider/model catalogue endpoints.
-- Route only `/api/*` requests to the Worker while preserving static asset behavior.
-- Add schema validation, bounded responses, CORS policy and request IDs.
-- No credential writes, upstream proxying or production secrets in this phase.
+- **Implemented:** dedicated gateway Worker module, local test harness, `/api/v1/health` and public provider/model catalogue endpoints.
+- **Implemented:** route only `/api/*` requests to the Worker while preserving static asset behavior, plus schema validation, bounded responses and request IDs.
+- CORS remains disabled by default; no broad cross-origin access is granted.
+- Production secrets and runtime integrations remain configured outside source control.
 
 ### Phase 2 — Identity and encrypted key vault
 
@@ -122,21 +121,27 @@ No client-supplied base URL, arbitrary headers, redirect following, or unbounded
 - **Provisioned:** the existing `free-llm-platform-db` database has the migration applied and its foreign-key/index behavior verified. `wrangler.jsonc` declares the `PLATFORM_DB` binding with the existing database ID.
 - **Configuration required:** Supabase project values and Worker secrets must be configured after the Worker runtime is merged and deployed. Custom SMTP/domain setup is deferred until public launch.
 - **Still required:** complete an end-to-end preview integration test against the configured Supabase project before enabling real provider-key storage.
-- **Still required:** implement versioned keyring/rotation, token issuance/verification, owner-scoped CRUD and redaction tests before production credential storage.
+- **Implemented:** versioned KEK keyring configuration, validation of 32-byte base64 keys, and hourly rotation of up to 20 stored credential envelopes to the active key version. Old keys must remain configured until all records are migrated.
+- **Implemented:** owner-scoped provider-key list/create/update/delete routes. Provider IDs are checked against the reviewed catalogue; key material is encrypted before D1 persistence and never returned by the API.
+- **Implemented:** platform API token create/list/update/revoke lifecycle. Token hashes only are stored; tokens are shown once and scopes are restricted to `keys:read`, `keys:write` and `inference:invoke`.
+- **Still required:** configure the keyring secrets and verify the complete credential lifecycle and scheduled rotation in a Cloudflare preview environment.
+- **Implemented:** explicit, bounded provider checks for the supported provider adapters; they require charge acknowledgement and never follow redirects.
+- **Implemented but disabled by default:** single-model non-streaming `/api/v1/chat/completions` proxy with strict message/output bounds, explicit charge acknowledgement, owner-scoped key lookup, one upstream attempt, no redirects/retries/fallback, account/token rate limits and redacted usage records.
+- **Required before enabling inference:** apply additive D1 migration `0002_usage_events.sql`, configure the keyring and `INFERENCE_ENABLED` in preview, and complete live provider integration/security tests.
 
 ### Phase 3 — Provider access verification
 
-- Add provider-specific authenticated model listing/access checks.
-- Distinguish `available`, `not_listed`, `unsupported_check`, `not_checked` and `check_error`.
-- For Google, compare exact model IDs and supported generation methods; a model-list result does not prove quota, free-tier eligibility or successful generation.
-- Make checks explicit and bounded; do not run them on page load.
+- **Implemented initial explicit check:** `POST /api/v1/keys/:id/check` selects an exact model from the reviewed provider catalogue and sends one small fixed request using the caller's own encrypted key.
+- **Implemented safety controls:** code-owned provider hostname allowlist, owner-scoped key lookup, scoped authorization, per-account HMAC rate limit, explicit charge acknowledgement, 10-second timeout, 64 KiB response cap, no redirects and no retries.
+- **Implemented adapters:** Google AI Studio and OpenAI-compatible APIs for OpenRouter, Groq, Cerebras, NVIDIA, Cohere, Kilo AI Gateway and Alibaba Model Studio. Cloudflare Workers AI remains unsupported until account-ID handling is modeled explicitly.
+- **Implemented result handling:** normalized pass/failure status and timestamp only; raw upstream response bodies and secrets are not returned or logged.
+- **Still required:** preview integration tests against real provider accounts and explicit status distinctions for quota, not-listed, unsupported and transient check errors. A single successful request does not establish free-tier eligibility or quota.
 
 ### Phase 4 — OpenAI-compatible gateway
 
-- Add a strict `/chat/completions` schema and a small initial adapter set.
-- Add policy-aware model selection and caller-selected model pinning.
-- Return normalized OpenAI-compatible responses and errors.
-- Enforce cost/access policy before dispatch. Paid fallback is off by default.
+- **Implemented but disabled by default:** strict non-streaming `/api/v1/chat/completions` with caller-selected provider/model/key, OpenAI-compatible response normalization, bounded messages/output, request timeout and response cap.
+- **Implemented safety:** explicit acknowledgement of possible provider charges, reviewed hostname/path allowlist, no arbitrary URLs, no retries, no redirects, no fallback, no streaming, account/token rate limits and redacted usage ledger.
+- **Still required:** preview tests with real provider accounts, cost/quota policy and operational budget controls before enabling the route for production users.
 
 ### Phase 5 — Failover, usage and operations
 

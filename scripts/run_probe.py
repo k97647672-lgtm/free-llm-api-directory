@@ -29,8 +29,14 @@ def signed_upload(report: dict) -> dict:
     endpoint = os.environ.get("PROBE_INGEST_URL", "").strip()
     secret = os.environ.get("PROBE_REPORT_HMAC_SECRET", "")
     parsed = urlparse(endpoint)
-    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
-        raise SystemExit("PROBE_INGEST_URL must be a complete HTTPS URL.")
+    try:
+        port = parsed.port
+    except ValueError:
+        raise SystemExit("PROBE_INGEST_URL contains an invalid port.") from None
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+            or port not in (None, 443) or parsed.path != "/v1/reports"
+            or parsed.query or parsed.fragment):
+        raise SystemExit("PROBE_INGEST_URL must be the exact HTTPS /v1/reports endpoint without query or fragment.")
     if not secret or len(secret) < 32:
         raise SystemExit("PROBE_REPORT_HMAC_SECRET must contain at least 32 characters.")
     body = json.dumps(report, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
@@ -50,7 +56,10 @@ def signed_upload(report: dict) -> dict:
         with urllib.request.build_opener(NoRedirect()).open(request, timeout=20) as response:
             if not 200 <= response.status < 300:
                 raise SystemExit("Probe ingestion returned HTTP " + str(response.status))
-            return json.loads(response.read(16384).decode("utf-8"))
+            result = json.loads(response.read(16384).decode("utf-8"))
+            if not isinstance(result, dict) or result.get("accepted") is not True:
+                raise SystemExit("Probe ingestion returned an invalid acknowledgement.")
+            return result
     except urllib.error.HTTPError as error:
         raise SystemExit("Probe ingestion returned HTTP " + str(error.code)) from None
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
@@ -67,7 +76,7 @@ def main() -> None:
     if os.environ.get("BENCHMARK_ENABLED", "").lower() != "true":
         raise SystemExit("Set BENCHMARK_ENABLED=true only after approving bounded provider API calls.")
     report = run()
-    report["runId"] = probe_id + "-" + uuid.uuid4().hex
+    report["runId"] = uuid.uuid4().hex
     report["method"]["probe"] = {
         "id": probe_id,
         "region": region,
