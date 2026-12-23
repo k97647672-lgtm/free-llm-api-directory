@@ -47,13 +47,13 @@ function keyMetadata(row) {
     lastVerifiedAt: row.last_verified_at || null
   };
 }
-async function requireOwner(request, env, requestId) {
-  const account = await getAuthenticatedAccount(request, env);
+async function requireOwner(request, env, requestId, scope) {
+  const account = await getAuthenticatedAccount(request, env, scope);
   if (!account) return { response: json({ error: { code: "unauthenticated" } }, 401, requestId) };
   return { account };
 }
 async function createKey(request, env, requestId, account) {
-  if (!hasValidMutationOrigin(request, env)) return json({ error: { code: "origin_not_allowed" } }, 403, requestId);
+  if (account.authMethod === "session" && !hasValidMutationOrigin(request, env)) return json({ error: { code: "origin_not_allowed" } }, 403, requestId);
   const body = await readBody(request);
   if (!body || !validLabel(body.label) || typeof body.apiKey !== "string" ||
       body.apiKey.length === 0 || encoder.encode(body.apiKey).byteLength > 16 * 1024 ||
@@ -110,7 +110,8 @@ async function updateKey(request, env, requestId, account, keyId) {
   return json({ ok: true, key: { id: keyId, providerId: existing.provider_id, label } }, 200, requestId);
 }
 async function handle(request, env, url, requestId) {
-  const owner = await requireOwner(request, env, requestId);
+  const requiredScope = request.method === "GET" ? "keys:read" : "keys:write";
+  const owner = await requireOwner(request, env, requestId, requiredScope);
   if (owner.response) return owner.response;
   const account = owner.account;
   if (url.pathname === "/api/v1/keys" && request.method === "GET") {
