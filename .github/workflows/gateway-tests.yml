@@ -28,5 +28,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Check browser auth client syntax
+        run: node --check auth-ui.js
       - name: Run gateway and platform tests
         run: node --test gateway/*.test.mjs platform/*.test.mjs
+      - name: Validate D1 migration schema and ownership constraints
+        run: python3 scripts/test-platform-migration.py
