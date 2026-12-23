@@ -1,7 +1,7 @@
 -- Initial platform schema. This migration is additive and is not applied automatically.
 -- No plaintext provider credentials or bearer tokens are stored in this schema.
 
-PRAGMA foreign_keys = ON;
+-- Cloudflare D1 enforces foreign keys by default; do not toggle the pragma inside a migration transaction.
 
 CREATE TABLE IF NOT EXISTS accounts (
   id TEXT PRIMARY KEY NOT NULL,
