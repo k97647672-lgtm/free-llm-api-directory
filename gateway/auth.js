@@ -67,7 +67,7 @@ function config(env) {
   const app = new URL(env.APP_ORIGIN);
   const callback = new URL(env.AUTH_CALLBACK_URL);
   if (supabase.protocol !== "https:" || app.protocol !== "https:" || callback.protocol !== "https:" ||
-      supabase.username || supabase.password || supabase.search || supabase.hash ||
+      supabase.username || supabase.password || supabase.pathname !== "/" || supabase.search || supabase.hash ||
       app.origin !== env.APP_ORIGIN || callback.origin !== app.origin ||
       callback.pathname !== "/api/v1/auth/google/callback" || callback.search || callback.hash) {
     throw new Error("Invalid auth configuration");
@@ -150,10 +150,12 @@ async function createLocalSession(cfg, issuer, user) {
   ).bind(sessionId, account.id, tokenHash, plusSeconds(SESSION_SECONDS)).run();
   return { rawToken, account: { id: account.id, email: account.email, emailVerified: true } };
 }
-async function setSession(requestId, cfg, session) {
-  return json({ ok: true, account: session.account }, 200, requestId, {
+async function setSession(requestId, cfg, session, clearOAuthCookie = false) {
+  const response = json({ ok: true, account: session.account }, 200, requestId, {
     "set-cookie": cookie(SESSION_COOKIE, session.rawToken, SESSION_SECONDS)
   });
+  if (clearOAuthCookie) response.headers.append("set-cookie", clearCookie(OAUTH_COOKIE));
+  return response;
 }
 async function requireSession(request, cfg) {
   const rawToken = getCookie(request, SESSION_COOKIE);
@@ -175,9 +177,7 @@ async function handleSignup(request, env, cfg, requestId) {
     return json({ error: { code: "invalid_signup", message: "Enter a valid email and a password of 12–72 UTF-8 bytes." } }, 400, requestId);
   }
   const email = body.email.trim().toLowerCase();
-  const redirectTo = cfg.appOrigin + "/api/v1/auth/email/verify";
-  const path = "/auth/v1/signup?redirect_to=" + encodeURIComponent(redirectTo);
-  const { response } = await supabaseRequest(cfg, path, {
+  const { response } = await supabaseRequest(cfg, "/auth/v1/signup", {
     method: "POST", body: JSON.stringify({ email, password: body.password })
   });
   if (response.status === 429) return json({ error: { code: "try_later", message: "Please wait before trying again." } }, 429, requestId);
@@ -245,7 +245,7 @@ async function handleGoogleCallback(request, cfg, requestId) {
   const user = await userFromAccessToken(cfg, token.access_token);
   if (!user) return json({ error: { code: "verified_identity_required" } }, 403, requestId, { "set-cookie": clearFlowCookie });
   const session = await createLocalSession(cfg, cfg.supabase + "/auth/v1", user);
-  return setSession(requestId, cfg, session);
+  return setSession(requestId, cfg, session, true);
 }
 async function handleEmailVerify(request, cfg, requestId) {
   const url = new URL(request.url);
