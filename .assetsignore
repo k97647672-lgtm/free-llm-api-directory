@@ -8,3 +8,13 @@
 /SOURCES.md
 /.assetsignore
 /wrangler.jsonc
+
+# Exclude repository metadata and local Wrangler state from public static assets.
+/.git/**
+/.wrangler/**
+
+# Exclude local dependency and Python runtime artifacts.
+**/node_modules/**
+**/__pycache__/**
+**/*.pyc
+**/.DS_Store
