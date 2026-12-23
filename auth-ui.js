@@ -116,10 +116,14 @@
   });
 
   const params = new URLSearchParams(window.location.search);
-  if (params.get("auth") === "verified") {
+  const authResult = params.get("auth");
+  if (authResult === "verified" || authResult === "google") {
     window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
-    showMessage("Your email is verified. You're signed in.");
     dialog.showModal();
   }
-  refreshAccount();
+  refreshAccount().then(account => {
+    if (!account) return;
+    if (authResult === "verified") accountEmail.textContent = "Email verified. Signed in as " + account.email;
+    if (authResult === "google") accountEmail.textContent = "Signed in with Google as " + account.email;
+  });
 })();
