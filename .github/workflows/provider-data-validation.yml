@@ -27,6 +27,8 @@ on:
     paths:
       - "providers.json"
       - "scripts/validate_providers.py"
+      - "scripts/build_live_catalogue.py"
+      - "catalogue/live/**"
       - "scripts/benchmark_reliability.py"
       - "scripts/run_probe.py"
       - "scripts/aggregate_benchmark_probes.py"
