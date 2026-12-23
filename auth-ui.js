@@ -107,11 +107,13 @@
 
   $("authLogout").addEventListener("click", async () => {
     try {
-      await fetch("/api/v1/auth/logout", { method: "POST", credentials: "same-origin" });
-    } finally {
+      const response = await fetch("/api/v1/auth/logout", { method: "POST", credentials: "same-origin" });
+      if (!response.ok) throw new Error("Sign out failed");
       await refreshAccount();
       setMode("login");
       showMessage("You have been signed out.");
+    } catch {
+      showMessage("We couldn't sign you out. Please try again.", true);
     }
   });
 
