@@ -205,7 +205,14 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") return json({ status: "ok", service: "probe-ingest", storage: "isolated-github-branch" });
     if (request.method !== "POST" || url.pathname !== "/v1/reports") return json({ error: "Not found" }, 404);
-    if (!env.PROBE_REPORT_HMAC_KEYS || !env.GITHUB_TOKEN || !env.GITHUB_REPOSITORY) return json({ error: "Service is not configured" }, 503);
+    const repositoryParts = typeof env.GITHUB_REPOSITORY === "string" ? env.GITHUB_REPOSITORY.split("/") : [];
+    if (!env.PROBE_REPORT_HMAC_KEYS || typeof env.GITHUB_TOKEN !== "string" || env.GITHUB_TOKEN.length < 20 ||
+        repositoryParts.length !== 2 || !repositoryParts.every(part => /^[A-Za-z0-9_.-]{1,100}$/.test(part))) {
+      return json({ error: "Service is not configured" }, 503);
+    }
+    if (!(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
+      return json({ error: "Expected application/json" }, 415);
+    }
     const length = Number(request.headers.get("content-length") || 0);
     if (length > MAX_BODY_BYTES) return json({ error: "Report too large" }, 413);
     const body = await request.text();
