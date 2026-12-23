@@ -125,15 +125,27 @@ function moveSearchSelection(delta){
 function render(){
  const q=$("search").value.trim().toLowerCase(),card=$("cardFilter").value,mod=$("modalityFilter").value,strict=$("strictFree").checked;
  const accessByStatus={free_models:"free_model",free_tier:"free_tier",developer_access:"developer_access",trial:"trial",legacy_restricted:"legacy_restricted"};
- const providers=state.data.providers.filter(p=>{
-  const models=(Array.isArray(p.models)?p.models:[]).filter(m=>(!q||[p.name,m.name,m.model,m.id,...(Array.isArray(m.modalities)?m.modalities:[])].join(" ").toLowerCase().includes(q))&&(!mod||mod==="all"||(Array.isArray(m.modalities)?m.modalities:[]).some(x=>String(x).toLowerCase().includes(mod)))&&(!strict||["free_model","free_tier"].includes(m.accessType))&&(state.status==="all"||m.accessType===accessByStatus[state.status]));
-  const cardOk=card==="all"||(card==="no"&&!/required/i.test(p.card))||(card==="yes"&&/required/i.test(p.card));
-  p._visible=models;return models.length&&cardOk;
+ const accessLabels={free_model:t("freeModels"),free_tier:t("freeTier"),developer_access:t("developerAccess"),trial:t("trial"),legacy_restricted:t("legacyRestricted")};
+ const visibleGroups=[];
+ state.data.providers.forEach(provider=>{
+  const models=(Array.isArray(provider.models)?provider.models:[]).filter(m=>(!q||[provider.name,m.name,m.model,m.id,...(Array.isArray(m.modalities)?m.modalities:[])].join(" ").toLowerCase().includes(q))&&(!mod||mod==="all"||(Array.isArray(m.modalities)?m.modalities:[]).some(x=>String(x).toLowerCase().includes(mod)))&&(!strict||["free_model","free_tier"].includes(m.accessType))&&(state.status==="all"||m.accessType===accessByStatus[state.status]));
+  const cardOk=card==="all"||(card==="no"&&!/required/i.test(provider.card))||(card==="yes"&&/required/i.test(provider.card));
+  if(!models.length||!cardOk)return;
+  const byAccess=new Map();
+  models.forEach(model=>{
+   const category=model.accessType||"unclassified";
+   if(!byAccess.has(category))byAccess.set(category,[]);
+   byAccess.get(category).push(model);
+  });
+  byAccess.forEach((groupModels,accessType)=>visibleGroups.push({provider,accessType,models:groupModels}));
  });
- const visibleModelCount=providers.reduce((n,p)=>n+p._visible.length,0);
- $("directoryResultCount").textContent=`Showing ${providers.length} providers · ${visibleModelCount} models`;
- const accessLabels={free_models:t("freeModels"),free_tier:t("freeTier"),developer_access:t("developerAccess"),trial:t("trial"),legacy_restricted:t("legacyRestricted")};
- $("providerGrid").innerHTML=providers.length?providers.map(p=>`<article class="provider-card"><div class="card-top"><div><h3 class="provider-name">${escapeHtml(p.name)}</h3><div class="provider-sub">${escapeHtml(p.signup)}</div></div><span class="status ${p.status.includes("trial")?"trial":""}">${escapeHtml(state.status==="all"?p.freeLabel:accessLabels[state.status]||p.freeLabel)}</span></div><div class="model-list">${p._visible.map(m=>`<div class="model-row"><div><strong>${escapeHtml(m.name)}</strong><code>${escapeHtml(m.model)}</code></div><span class="model-free">${escapeHtml(m.accessLabel||(m.free?"$0 / token":"TRIAL"))}</span></div>`).join("")}</div><div class="detail-grid"><div><small>Card</small><b>${escapeHtml(p.card)}</b></div><div><small>Phone</small><b>${escapeHtml(p.phone)}</b></div><div><small>Context by model</small><b>${p._visible.map(m=>`${escapeHtml(m.name)}: ${escapeHtml(m.context||"Not published")}`).join("<br>")}</b></div><div><small>Rate limits</small><b>${escapeHtml(p._visible[0].limits)}</b></div><div><small>Base URL</small><b>${escapeHtml(p.baseUrl)}</b></div><div><small>Signup</small><b>${escapeHtml(p.signup)}</b></div></div><div class="card-bottom"><div class="modalities">${[...new Set(p._visible.flatMap(m=>Array.isArray(m.modalities)?m.modalities:[]))].map(x=>`<span class="tag">${escapeHtml(x)}</span>`).join("")}</div><a class="key-link" href="${escapeHtml(p.keyUrl)}" target="_blank" rel="noreferrer">Get API key ↗</a></div></article>`).join(""):`<div class="empty">No matching providers. Adjust your search or filters, or use Clear filters to show the full catalogue.</div>`;
+ const visibleProviderCount=new Set(visibleGroups.map(group=>group.provider.id)).size;
+ const visibleModelCount=visibleGroups.reduce((n,group)=>n+group.models.length,0);
+ $("directoryResultCount").textContent=`Showing ${visibleProviderCount} providers · ${visibleModelCount} models · ${visibleGroups.length} access groups`;
+ $("providerGrid").innerHTML=visibleGroups.length?visibleGroups.map(group=>{
+  const p=group.provider,models=group.models,category=accessLabels[group.accessType]||"Access unclassified";
+  return `<article class="provider-card"><div class="card-top"><div><h3 class="provider-name">${escapeHtml(p.name)}</h3><div class="provider-sub">${escapeHtml(p.signup)}</div></div><span class="status ${group.accessType==="trial"?"trial":""}">${escapeHtml(category)}</span></div><div class="model-list">${models.map(m=>`<div class="model-row"><div><strong>${escapeHtml(m.name)}</strong><code>${escapeHtml(m.model)}</code></div><span class="model-free">${escapeHtml(m.accessLabel||(m.free?"$0 / token":"Access not verified"))}</span></div>`).join("")}</div><div class="detail-grid"><div><small>Card</small><b>${escapeHtml(p.card)}</b></div><div><small>Phone</small><b>${escapeHtml(p.phone)}</b></div><div><small>Context by model</small><b>${models.map(m=>`${escapeHtml(m.name)}: ${escapeHtml(m.context||"Not published")}`).join("<br>")}</b></div><div><small>Rate limits by model</small><b>${models.map(m=>`${escapeHtml(m.name)}: ${escapeHtml(m.limits||"Not published")}`).join("<br>")}</b></div><div><small>Base URL</small><b>${escapeHtml(p.baseUrl)}</b></div><div><small>Signup</small><b>${escapeHtml(p.signup)}</b></div></div><div class="card-bottom"><div class="modalities">${[...new Set(models.flatMap(m=>Array.isArray(m.modalities)?m.modalities:[]))].map(x=>`<span class="tag">${escapeHtml(x)}</span>`).join("")}</div><a class="key-link" href="${escapeHtml(p.keyUrl)}" target="_blank" rel="noreferrer">Get API key ↗</a></div></article>`;
+ }).join(""):`<div class="empty">No matching providers. Adjust your search or filters, or use Clear filters to show the full catalogue.</div>`;
  const models=allModels();$("modelCount").textContent=models.length;$("providerCount").textContent=state.data.providers.length;
  $("alwaysFreeCount").textContent=models.filter(m=>["free_model","free_tier"].includes(m.accessType)).length;$("noCardCount").textContent=state.data.providers.filter(p=>/\bno\b.*\b(card|payment method|billing account)\b/i.test(p.card)).length;
  $("updatedAt").textContent=state.data.lastRefreshed;$("refreshDate").textContent=state.data.lastRefreshed;$("footerRefresh").textContent="Data refreshed "+state.data.lastRefreshed;
