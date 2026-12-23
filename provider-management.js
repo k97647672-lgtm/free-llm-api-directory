@@ -10,7 +10,8 @@
   const workflowUrl = "https://github.com/k97647672-lgtm/free-llm-api-directory/actions/workflows/manual-provider-endpoint-test.yml";
   const registryUrl = "https://github.com/k97647672-lgtm/free-llm-api-directory/blob/main/provider-verification.json";
   const words = {
-    en: {\n      navProviders:"Providers", documentation:"DOCUMENTATION", endpoint:"ENDPOINT", freeAccess:"FREE ACCESS",
+    en: {
+      navProviders:"Providers", documentation:"DOCUMENTATION", endpoint:"ENDPOINT", freeAccess:"FREE ACCESS",
       eyebrow:"04 / PROVIDER OPERATIONS", title:"Provider management & access verification",
       intro:"Review documentation, one-request endpoint evidence and free-access eligibility independently. API credentials never enter this page.",
       openTester:"Open manual endpoint tester ↗", tracked:"Providers tracked", passed:"Endpoints passed",
@@ -30,7 +31,8 @@
       status_passed:"Passed", status_failed:"Failed", status_stale:"Stale",
       status_verified:"Verified", status_not_eligible:"Not eligible"
     },
-    zh: {\n      navProviders:"提供商", documentation:"文档", endpoint:"端点", freeAccess:"免费访问",
+    zh: {
+      navProviders:"提供商", documentation:"文档", endpoint:"端点", freeAccess:"免费访问",
       eyebrow:"04 / 提供商管理", title:"提供商管理与访问验证",
       intro:"分别查看文档审核、单次端点测试证据和免费访问资格。本页面不会接收 API 凭据。",
       openTester:"打开手动端点测试 ↗", tracked:"已跟踪提供商", passed:"端点测试通过",
@@ -50,7 +52,8 @@
       status_passed:"通过", status_failed:"失败", status_stale:"已过期",
       status_verified:"已验证", status_not_eligible:"不符合资格"
     },
-    ja: {\n      navProviders:"プロバイダー", documentation:"ドキュメント", endpoint:"エンドポイント", freeAccess:"無料アクセス",
+    ja: {
+      navProviders:"プロバイダー", documentation:"ドキュメント", endpoint:"エンドポイント", freeAccess:"無料アクセス",
       eyebrow:"04 / プロバイダー管理", title:"プロバイダー管理とアクセス検証",
       intro:"ドキュメント確認、単一リクエストのエンドポイント証拠、無料アクセス資格を個別に確認できます。このページに API 認証情報は入力しません。",
       openTester:"手動エンドポイントテストを開く ↗", tracked:"追跡中のプロバイダー", passed:"エンドポイント合格",
@@ -70,7 +73,8 @@
       status_passed:"合格", status_failed:"失敗", status_stale:"期限切れ",
       status_verified:"確認済み", status_not_eligible:"対象外"
     },
-    ko: {\n      navProviders:"공급자", documentation:"문서", endpoint:"엔드포인트", freeAccess:"무료 액세스",
+    ko: {
+      navProviders:"공급자", documentation:"문서", endpoint:"엔드포인트", freeAccess:"무료 액세스",
       eyebrow:"04 / 공급자 관리", title:"공급자 관리 및 액세스 검증",
       intro:"문서 검토, 단일 요청 엔드포인트 증거, 무료 액세스 자격을 각각 확인합니다. 이 페이지에는 API 인증 정보를 입력하지 않습니다.",
       openTester:"수동 엔드포인트 테스터 열기 ↗", tracked:"추적 중인 공급자", passed:"엔드포인트 통과",
