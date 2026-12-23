@@ -130,10 +130,11 @@ No client-supplied base URL, arbitrary headers, redirect following, or unbounded
 
 ### Phase 3 — Provider access verification
 
-- Add provider-specific authenticated model listing/access checks.
-- Distinguish `available`, `not_listed`, `unsupported_check`, `not_checked` and `check_error`.
-- For Google, compare exact model IDs and supported generation methods; a model-list result does not prove quota, free-tier eligibility or successful generation.
-- Make checks explicit and bounded; do not run them on page load.
+- **Implemented initial explicit check:** `POST /api/v1/keys/:id/check` selects an exact model from the reviewed provider catalogue and sends one small fixed request using the caller's own encrypted key.
+- **Implemented safety controls:** code-owned provider hostname allowlist, owner-scoped key lookup, scoped authorization, per-account HMAC rate limit, explicit charge acknowledgement, 10-second timeout, 64 KiB response cap, no redirects and no retries.
+- **Implemented adapters:** Google AI Studio and OpenAI-compatible APIs for OpenRouter, Groq, Cerebras, NVIDIA, Cohere, Kilo AI Gateway and Alibaba Model Studio. Cloudflare Workers AI remains unsupported until account-ID handling is modeled explicitly.
+- **Implemented result handling:** normalized pass/failure status and timestamp only; raw upstream response bodies and secrets are not returned or logged.
+- **Still required:** preview integration tests against real provider accounts and explicit status distinctions for quota, not-listed, unsupported and transient check errors. A single successful request does not establish free-tier eligibility or quota.
 
 ### Phase 4 — OpenAI-compatible gateway
 
