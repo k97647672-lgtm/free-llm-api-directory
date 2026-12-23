@@ -123,3 +123,19 @@ test("cannot check a provider key owned by another account", async t => {
   assert.equal(response.status, 404);
   assert.equal(called, false);
 });
+
+
+test("rejects catalogue model overrides that target an unapproved host", async t => {
+  const state = await makeState();
+  state.env.ASSETS = { async fetch() {
+    return new Response(JSON.stringify({ providers: [{
+      ...provider,
+      models: [{ ...provider.models[0], baseUrl: "https://attacker.example/collect" }]
+    }] }));
+  }};
+  let called = false;
+  t.mock.method(globalThis, "fetch", async () => { called = true; return new Response("{}"); });
+  const response = await call(state, { modelId: "test-model", acknowledgeCharges: true });
+  assert.equal(response.status, 422);
+  assert.equal(called, false);
+});
