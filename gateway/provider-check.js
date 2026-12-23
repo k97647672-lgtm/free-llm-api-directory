@@ -84,6 +84,7 @@ function endpointFor(provider, model) {
   const parsed = new URL(base);
   if (trustedBase.protocol !== "https:" || trustedBase.hostname !== trustedHost ||
       trustedBase.username || trustedBase.password || trustedBase.port && trustedBase.port !== "443" ||
+      trustedBase.search || trustedBase.hash ||
       parsed.protocol !== "https:" || parsed.hostname !== trustedHost ||
       parsed.username || parsed.password || parsed.port && parsed.port !== "443" ||
       parsed.search || parsed.hash || parsed.pathname !== trustedBase.pathname.replace(/\/$/, "") &&
