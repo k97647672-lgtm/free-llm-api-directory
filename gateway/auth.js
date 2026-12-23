@@ -59,7 +59,7 @@ function plusSeconds(seconds) { return new Date(Date.now() + seconds * 1000).toI
 
 function config(env) {
   if (!env.PLATFORM_DB || typeof env.PLATFORM_DB.prepare !== "function") throw new Error("Auth storage unavailable");
-  if (typeof env.SUPABASE_URL !== "string" || typeof env.SUPABASE_ANON_KEY !== "string" ||
+  if (typeof env.SUPABASE_URL !== "string" || typeof env.SUPABASE_ANON_KEY !== "string" || !env.SUPABASE_ANON_KEY ||
       typeof env.APP_ORIGIN !== "string" || typeof env.AUTH_CALLBACK_URL !== "string") {
     throw new Error("Auth is not configured");
   }
@@ -142,6 +142,7 @@ async function createLocalSession(cfg, issuer, user) {
   ).bind(issuer, principal.id).first();
   if (!account?.id) throw new Error("Account creation failed");
 
+  await cfg.db.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(nowIso()).run();
   const rawToken = randomToken(32);
   const tokenHash = await sha256(rawToken);
   const sessionId = crypto.randomUUID();
@@ -224,6 +225,7 @@ async function handleLogin(request, env, cfg, requestId) {
 }
 async function handleGoogleStart(request, cfg, requestId) {
   if (!await enforceRateLimit(request, cfg, "google-oauth", 10)) return json({ error: { code: "try_later" } }, 429, requestId);
+  await cfg.db.prepare("DELETE FROM auth_flows WHERE expires_at <= ? OR consumed_at IS NOT NULL").bind(nowIso()).run();
   const flowId = randomToken(24);
   const verifier = randomToken(48);
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(verifier));
