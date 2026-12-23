@@ -1,5 +1,6 @@
 import { handleAuthRequest } from "./auth.js";
 import { handleProviderKeyRequest } from "./provider-keys.js";
+import { handleProviderCheckRequest } from "./provider-check.js";
 import { handleApiTokenRequest } from "./api-tokens.js";
 import { loadProviderKeyring, rotateProviderCredentialEnvelope } from "../platform/keyring.js";
 
@@ -102,6 +103,9 @@ export default {
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     if (url.pathname.startsWith("/api/v1/auth/")) {
       return handleAuthRequest(request, env, url, id);
+    }
+    if (/^\/api\/v1\/keys\/[0-9a-f-]{36}\/check$/i.test(url.pathname)) {
+      return handleProviderCheckRequest(request, env, url, id);
     }
     if (url.pathname === "/api/v1/keys" || url.pathname.startsWith("/api/v1/keys/")) {
       return handleProviderKeyRequest(request, env, url, id);
