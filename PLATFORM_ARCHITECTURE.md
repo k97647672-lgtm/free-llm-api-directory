@@ -124,9 +124,11 @@ No client-supplied base URL, arbitrary headers, redirect following, or unbounded
 - **Still required:** complete an end-to-end preview integration test against the configured Supabase project before enabling real provider-key storage.
 - **Implemented:** versioned KEK keyring configuration, validation of 32-byte base64 keys, and hourly rotation of up to 20 stored credential envelopes to the active key version. Old keys must remain configured until all records are migrated.
 - **Implemented:** owner-scoped provider-key list/create/update/delete routes. Provider IDs are checked against the reviewed catalogue; key material is encrypted before D1 persistence and never returned by the API.
-- **Implemented:** platform API token create/list/update/revoke lifecycle. Token hashes only are stored; tokens are shown once and currently support only `keys:read` and `keys:write` scopes.
+- **Implemented:** platform API token create/list/update/revoke lifecycle. Token hashes only are stored; tokens are shown once and scopes are restricted to `keys:read`, `keys:write` and `inference:invoke`.
 - **Still required:** configure the keyring secrets and verify the complete credential lifecycle and scheduled rotation in a Cloudflare preview environment.
-- **Still required:** implement explicit provider access checks and test upstream credential use before exposing inference endpoints.
+- **Implemented:** explicit, bounded provider checks for the supported provider adapters; they require charge acknowledgement and never follow redirects.
+- **Implemented but disabled by default:** single-model non-streaming `/api/v1/chat/completions` proxy with strict message/output bounds, explicit charge acknowledgement, owner-scoped key lookup, one upstream attempt, no redirects/retries/fallback, account/token rate limits and redacted usage records.
+- **Required before enabling inference:** apply additive D1 migration `0002_usage_events.sql`, configure the keyring and `INFERENCE_ENABLED` in preview, and complete live provider integration/security tests.
 
 ### Phase 3 — Provider access verification
 
@@ -138,10 +140,9 @@ No client-supplied base URL, arbitrary headers, redirect following, or unbounded
 
 ### Phase 4 — OpenAI-compatible gateway
 
-- Add a strict `/chat/completions` schema and a small initial adapter set.
-- Add policy-aware model selection and caller-selected model pinning.
-- Return normalized OpenAI-compatible responses and errors.
-- Enforce cost/access policy before dispatch. Paid fallback is off by default.
+- **Implemented but disabled by default:** strict non-streaming `/api/v1/chat/completions` with caller-selected provider/model/key, OpenAI-compatible response normalization, bounded messages/output, request timeout and response cap.
+- **Implemented safety:** explicit acknowledgement of possible provider charges, reviewed hostname/path allowlist, no arbitrary URLs, no retries, no redirects, no fallback, no streaming, account/token rate limits and redacted usage ledger.
+- **Still required:** preview tests with real provider accounts, cost/quota policy and operational budget controls before enabling the route for production users.
 
 ### Phase 5 — Failover, usage and operations
 
