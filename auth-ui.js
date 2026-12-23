@@ -114,10 +114,10 @@
     }
   });
 
-  const params = new URLSearchParams(window.location.search);
-  const authResult = params.get("auth");
+  const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  const hasSignupConfirmation = fragment.get("type") === "signup" && !!fragment.get("access_token");
   async function completeEmailConfirmation() {
-    if (authResult !== "confirm") return;
+    if (!hasSignupConfirmation) return;
     const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ""));
     const accessToken = fragment.get("access_token");
     const tokenType = fragment.get("type");
@@ -145,15 +145,9 @@
       dialog.showModal();
     }
   }
-  if (authResult === "verified") {
-    window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
-    dialog.showModal();
-  }
-  if (authResult === "confirm") {
+  if (hasSignupConfirmation) {
     completeEmailConfirmation();
   } else {
-    refreshAccount().then(account => {
-      if (account && authResult === "verified") accountEmail.textContent = "Email verified. Signed in as " + account.email;
-    });
+    refreshAccount();
   }
 })();
