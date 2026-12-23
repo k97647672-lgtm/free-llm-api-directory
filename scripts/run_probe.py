@@ -72,7 +72,7 @@ def main() -> None:
     if os.environ.get("BENCHMARK_ENABLED", "").lower() != "true":
         raise SystemExit("Set BENCHMARK_ENABLED=true only after approving bounded provider API calls.")
     report = run()
-    report["runId"] = probe_id + "-" + uuid.uuid4().hex
+    report["runId"] = uuid.uuid4().hex
     report["method"]["probe"] = {
         "id": probe_id,
         "region": region,
