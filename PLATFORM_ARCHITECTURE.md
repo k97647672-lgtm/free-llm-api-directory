@@ -117,8 +117,10 @@ No client-supplied base URL, arbitrary headers, redirect following, or unbounded
 - **Implemented foundation:** add Web Crypto AES-256-GCM envelope encryption with random per-record DEKs, wrapped by a runtime-supplied KEK, and bind ciphertext to owner ID, record ID and key version using authenticated additional data.
 - **Implemented tests:** cover round-trip encryption, nonce uniqueness, tamper detection, owner/key-ID binding, version rejection and invalid/oversized inputs.
 - **Product decision confirmed:** public users can register and connect their own provider keys.
-- **Implemented foundation:** add a hashed browser-session table to the D1 schema and document public OIDC registration, PKCE, CSRF, session revocation and account isolation in `AUTHENTICATION.md`.
-- **Still required:** select and configure the platform's OIDC identity provider; no authentication or credential CRUD route is active.
+- **Implemented:** Supabase Auth adapter for email/password signup, verified-email login, Google OAuth with PKCE, email confirmation callback, current-session introspection and logout.
+- **Implemented:** D1-backed opaque session hashes, short-lived PKCE flow records, per-IP auth counters, same-origin mutation checks and a public account dialog.
+- **Configuration required:** Supabase project, Google OAuth provider, custom confirmation template, SMTP, D1 binding and environment-specific Worker settings are not provisioned by this PR.
+- **Still required:** run integration tests against a dedicated Supabase project and complete preview security testing before enabling real provider-key storage.
 - **Still required:** provision and bind D1, apply the migration only in an approved environment, and configure the KEK as a Worker secret.
 - **Still required:** implement versioned keyring/rotation, token issuance/verification, owner-scoped CRUD and redaction tests before production credential storage.
 
