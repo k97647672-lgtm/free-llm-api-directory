@@ -29,8 +29,12 @@ def signed_upload(report: dict) -> dict:
     endpoint = os.environ.get("PROBE_INGEST_URL", "").strip()
     secret = os.environ.get("PROBE_REPORT_HMAC_SECRET", "")
     parsed = urlparse(endpoint)
+    try:
+        port = parsed.port
+    except ValueError:
+        raise SystemExit("PROBE_INGEST_URL contains an invalid port.") from None
     if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
-            or parsed.port not in (None, 443) or parsed.path != "/v1/reports"
+            or port not in (None, 443) or parsed.path != "/v1/reports"
             or parsed.query or parsed.fragment):
         raise SystemExit("PROBE_INGEST_URL must be the exact HTTPS /v1/reports endpoint without query or fragment.")
     if not secret or len(secret) < 32:
