@@ -58,7 +58,7 @@ The request body for creating a key is:
 - The API returns only key metadata. It never returns a stored provider credential or ciphertext.
 - List operations return only the authenticated account's metadata. Update and delete SQL statements include both key ID and authenticated owner ID.
 - Each account may store up to 100 provider credentials. Each request body is bounded.
-- Provider access verification and upstream inference are not exposed by these routes.
+- The key CRUD routes do not expose plaintext credentials or execute upstream requests; use the separate explicit check and inference routes described below.
 
 
 ### Explicit provider access check
@@ -123,7 +123,7 @@ Only a browser session can create, list, update or revoke API tokens. Tokens are
 | PUT | `/api/v1/tokens/:id` | Update token label/scopes |
 | DELETE | `/api/v1/tokens/:id` | Revoke a token |
 
-Allowed scopes are currently `keys:read`, `keys:write` and `inference:invoke`. Tokens are account-scoped, revocable, and capped at 20 active tokens per account. A token cannot create or manage other tokens. Inference scopes are deliberately unavailable until a protected inference endpoint exists.
+Allowed scopes are currently `keys:read`, `keys:write` and `inference:invoke`. Tokens are account-scoped, revocable, and capped at 20 active tokens per account. A token cannot create or manage other tokens. The `inference:invoke` scope is available, but the inference route remains disabled unless `INFERENCE_ENABLED=true` is configured after migration and preview validation.
 
 Example create request:
 
