@@ -2,8 +2,20 @@
   "name": "free-llm-api-directory",
   "compatibility_date": "2026-12-22",
   "preview_urls": true,
+  "main": "gateway/worker.js",
   "assets": {
-    "directory": "."
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*"
+    ]
   },
-  "previews": {}
+  "previews": {},
+  "d1_databases": [
+    {
+      "binding": "PLATFORM_DB",
+      "database_name": "free-llm-platform-db",
+      "database_id": "9cb64b7a-899e-42d7-a50b-150ed152dab8"
+    }
+  ]
 }

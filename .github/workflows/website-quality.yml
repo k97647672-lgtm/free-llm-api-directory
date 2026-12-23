@@ -1,0 +1,89 @@
+name: Website browser and Lighthouse checks
+
+on:
+  pull_request:
+    paths:
+      - "index.html"
+      - "styles.css"
+      - "auth-ui.js"
+      - "app.js"
+      - "search.js"
+      - "discovered.js"
+      - "provider-management.js"
+      - "tests/browser/**"
+      - "scripts/check-lighthouse.mjs"
+      - ".github/workflows/website-quality.yml"
+  push:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "styles.css"
+      - "auth-ui.js"
+      - "app.js"
+      - "search.js"
+      - "discovered.js"
+      - "provider-management.js"
+      - "tests/browser/**"
+      - "scripts/check-lighthouse.mjs"
+      - ".github/workflows/website-quality.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  website-quality:
+    name: Browser smoke tests and Lighthouse baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install isolated test tooling
+        run: npm install --no-save --no-package-lock playwright@1.57.0 lighthouse@12.8.2
+
+      - name: Install Chromium and system dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Start the static site
+        run: |
+          mkdir -p artifacts
+          python3 -m http.server 4173 --bind 127.0.0.1 > /tmp/free-llm-site.log 2>&1 &
+          echo $! > /tmp/free-llm-site.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/free-llm-site.log
+          exit 1
+
+      - name: Run browser and responsive-layout checks
+        run: node tests/browser/site-check.mjs
+
+      - name: Run Lighthouse audit
+        run: |
+          npx lighthouse http://127.0.0.1:4173/ \
+            --only-categories=performance,accessibility,best-practices,seo \
+            --output=json \
+            --output-path=./artifacts/lighthouse.json \
+            --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage"
+
+      - name: Validate and summarize Lighthouse report
+        run: node scripts/check-lighthouse.mjs artifacts/lighthouse.json
+
+      - name: Upload browser screenshots and Lighthouse report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-quality-artifacts
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
