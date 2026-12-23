@@ -1,29 +1,37 @@
--- Initial platform schema. This migration is additive and is not applied automatically.
--- No plaintext provider credentials or bearer tokens are stored in this schema.
-
--- Cloudflare D1 enforces foreign keys by default; do not toggle the pragma inside a migration transaction.
+-- Initial platform schema. Apply only after provisioning the intended D1 database.
+-- No plaintext provider credentials, session tokens, or platform bearer tokens are stored.
 
 CREATE TABLE IF NOT EXISTS accounts (
   id TEXT PRIMARY KEY NOT NULL,
   auth_issuer TEXT NOT NULL,
   auth_subject TEXT NOT NULL,
+  email TEXT NOT NULL,
+  email_verified_at TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   UNIQUE (auth_issuer, auth_subject)
 );
 
--- Opaque browser sessions: only a SHA-256 token hash is persisted.
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY NOT NULL,
   account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  session_token_hash BLOB NOT NULL UNIQUE,
+  session_token_hash TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   expires_at TEXT NOT NULL,
   last_used_at TEXT,
   revoked_at TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_sessions_account_active ON sessions(account_id, revoked_at, expires_at);
 
-CREATE INDEX IF NOT EXISTS idx_sessions_account_active
-  ON sessions(account_id, revoked_at, expires_at);
+CREATE TABLE IF NOT EXISTS auth_flows (
+  id TEXT PRIMARY KEY NOT NULL,
+  provider TEXT NOT NULL CHECK (provider = 'google'),
+  code_verifier TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  expires_at TEXT NOT NULL,
+  consumed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_auth_flows_expiry ON auth_flows(expires_at);
 
 CREATE TABLE IF NOT EXISTS api_tokens (
   id TEXT PRIMARY KEY NOT NULL,
@@ -35,9 +43,7 @@ CREATE TABLE IF NOT EXISTS api_tokens (
   last_used_at TEXT,
   revoked_at TEXT
 );
-
-CREATE INDEX IF NOT EXISTS idx_api_tokens_account_active
-  ON api_tokens(account_id, revoked_at);
+CREATE INDEX IF NOT EXISTS idx_api_tokens_account_active ON api_tokens(account_id, revoked_at);
 
 CREATE TABLE IF NOT EXISTS provider_keys (
   id TEXT PRIMARY KEY NOT NULL,
@@ -54,6 +60,4 @@ CREATE TABLE IF NOT EXISTS provider_keys (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   last_verified_at TEXT
 );
-
-CREATE INDEX IF NOT EXISTS idx_provider_keys_account
-  ON provider_keys(account_id, provider_id);
+CREATE INDEX IF NOT EXISTS idx_provider_keys_account ON provider_keys(account_id, provider_id);
