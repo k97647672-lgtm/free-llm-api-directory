@@ -31,6 +31,18 @@ function isValidProvider(provider) {
 }
 
 export default {
+  async scheduled(controller, env) {
+    // Periodic maintenance keeps global expiry sweeps out of user-facing requests.
+    if (controller.cron !== "0 * * * *") return;
+    if (!env.PLATFORM_DB || typeof env.PLATFORM_DB.batch !== "function") {
+      throw new Error("Platform database unavailable for scheduled maintenance");
+    }
+    const now = new Date(controller.scheduledTime || Date.now()).toISOString();
+    await env.PLATFORM_DB.batch([
+      env.PLATFORM_DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now),
+      env.PLATFORM_DB.prepare("DELETE FROM auth_rate_limits WHERE expires_at <= ?").bind(now)
+    ]);
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     const id = requestId();
