@@ -55,21 +55,21 @@ The KEK must be a base64-encoded 32-byte random value held only as a Worker secr
 
 ### Not enabled yet
 
-- The `free-llm-platform-db` D1 database has been provisioned and its migration verified. The `PLATFORM_DB` binding is declared in the PR's Wrangler configuration; it becomes active in Cloudflare when the Worker runtime configuration is deployed.
-- The migration has not been applied to any database.
-- No authentication/session provider has been selected.
-- No API token issuance, key CRUD, key verification, provider proxy or inference endpoint is active.
+- The `free-llm-platform-db` D1 database has been provisioned, and migration `0001_platform_identity_and_provider_keys.sql` has already been applied and verified in that database.
+- The `PLATFORM_DB` binding is declared in `wrangler.jsonc` using the existing database name and ID. It becomes available to the production Worker after the Worker runtime configuration is merged and deployed.
+- Supabase Auth is selected for email/password identity. Email confirmation is required; Google sign-in is not used.
+- No API token issuance, provider-key CRUD, provider access verification, provider proxy or inference endpoint is active yet.
 - Do not send real provider credentials to this service yet.
 
 ### Resource setup (manual, when approved)
 
 After selecting the authentication model and confirming the target Cloudflare account/environment:
 
-1. Create a D1 database using Wrangler.
-2. Add its actual returned database ID to the Worker configuration under a `PLATFORM_DB` binding.
-3. Apply the migration to the intended environment only after reviewing the SQL.
-4. Create and store a fresh 32-byte KEK as a Worker secret, with an explicit version identifier.
-5. Configure and test authentication and owner scoping before adding any credential-writing route.
+1. Confirm the existing `PLATFORM_DB` binding in `wrangler.jsonc` points to `free-llm-platform-db`; do not create another database or reapply the migration.
+2. Merge and deploy the Worker runtime only after explicit approval.
+3. Configure the Supabase URL, publishable key, app origin and HMAC rate-limit secret as Worker environment values/secrets.
+4. Test the complete email-confirmation, login, session-introspection and logout lifecycle in a preview environment.
+5. Before enabling provider-key writes, create and store a fresh 32-byte KEK as a Worker secret, implement keyring rotation and test owner-scoped authorization.
 
 No database or secret provisioning is performed by this PR.
 
@@ -94,6 +94,6 @@ The Worker now routes these same-origin account endpoints to the Supabase Auth a
 - `GET /api/v1/auth/me`
 - `POST /api/v1/auth/logout`
 
-The static site includes an account dialog for email/password registration and sign-in only. Supabase's default confirmation email is retained; after Supabase verifies the email it redirects to the configured site origin with a short-lived access token in the URL fragment. The browser forwards that token to the Worker, which verifies the confirmed identity before creating a platform session. Session tokens are opaque, stored only as SHA-256 hashes in D1, and issued in secure HttpOnly cookies.
+The static site includes an account dialog for email/password registration and sign-in only. Supabase's default Confirm signup email template is retained. After Supabase verifies the email, it redirects to the configured site origin with a short-lived access token in the URL fragment. The browser removes the fragment from the address bar and forwards the access token to the Worker; the Worker independently checks the confirmed identity before creating a platform session. Google OAuth, custom email templates, custom SMTP and a custom domain are not required for initial testing. Session tokens are opaque, stored only as SHA-256 hashes in D1, and issued in secure HttpOnly cookies.
 
 These routes intentionally fail closed until the Worker runtime is deployed and the Supabase project values and Worker secrets are configured. See `AUTHENTICATION.md` for the email-only setup and deployment checklist. Custom SMTP and a custom domain are deferred for initial testing; configure a verified sender before public launch. Do not send real provider API keys until the auth flow and preview security tests are complete.
