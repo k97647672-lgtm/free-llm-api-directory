@@ -1,0 +1,80 @@
+name: Manually approved provider endpoint test
+
+on:
+  workflow_dispatch:
+    inputs:
+      approve_endpoint_test:
+        description: "I approve exactly ONE authenticated request (up to 32 output tokens); provider quota may be consumed"
+        required: true
+        type: boolean
+        default: false
+      provider_id:
+        description: "Exact provider ID from providers.json"
+        required: true
+        type: string
+      model_id:
+        description: "Exact model catalogue ID from providers.json"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: provider-endpoint-test
+  cancel-in-progress: false
+
+jobs:
+  endpoint-test:
+    if: ${{ inputs.approve_endpoint_test == true }}
+    runs-on: ubuntu-latest
+    environment: provider-verification
+    steps:
+      - name: Require the default branch as the source
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "Run this workflow from main so the result PR contains only verification metadata."
+            exit 1
+          fi
+      - name: Check out selected branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run offline test suite
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Run one approved endpoint request
+        env:
+          ENDPOINT_TEST_APPROVED: ${{ inputs.approve_endpoint_test }}
+          ENDPOINT_TEST_PROVIDER_ID: ${{ inputs.provider_id }}
+          ENDPOINT_TEST_MODEL_ID: ${{ inputs.model_id }}
+          PROVIDER_TEST_CREDENTIALS: ${{ secrets.PROVIDER_TEST_CREDENTIALS }}
+        run: python scripts/test_provider_endpoint.py
+      - name: Validate sanitized verification result
+        run: python scripts/validate_provider_verification.py
+      - name: Open review PR for sanitized verification result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROVIDER_ID: ${{ inputs.provider_id }}
+          MODEL_ID: ${{ inputs.model_id }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="provider-verification/test-${GITHUB_RUN_ID}"
+          git checkout -b "$branch"
+          git add provider-verification.json
+          if git diff --cached --quiet; then
+            echo "No verification metadata change; no PR was created."
+            exit 0
+          fi
+          git commit -m "Record approved endpoint test: ${PROVIDER_ID}"
+          git push origin "$branch"
+          gh pr create \
+            --base main \
+            --head "$branch" \
+            --title "Record endpoint test: ${PROVIDER_ID} / ${MODEL_ID}" \
+            --body "This PR records one manually approved, single-request endpoint test. It contains only sanitized status, HTTP code, latency, protocol, model ID and run metadata. It does not contain credentials, prompt text, model response text, or raw provider error bodies. Free-access status is unchanged and requires separate evidence review."
