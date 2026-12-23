@@ -12,7 +12,7 @@ const provider = {
   id: "groq", name: "Groq", baseUrl: "https://api.groq.com/openai/v1",
   models: [{ id: "model-1", model: "test-model", apiStyle: "openai", baseUrl: "https://api.groq.com/openai/v1" }]
 };
-async function makeState({ owned = true, usageTable = true, selectedProvider = provider, providerId = selectedProvider.id } = {}) {
+async function makeState({ owned = true, usageTable = true, usageWriteFails = false, selectedProvider = provider, providerId = selectedProvider.id } = {}) {
   const envelope = await encryptProviderCredential({
     plaintext: "provider-secret", ownerId: account.id, keyId,
     keyEncryptionKey, keyVersion: 1, cryptoImpl: webcrypto
@@ -42,7 +42,7 @@ async function makeState({ owned = true, usageTable = true, selectedProvider = p
           return null;
         },
         async run() {
-          if (this.sql.startsWith("INSERT INTO usage_events")) state.usage.push(this.values);
+          if (this.sql.startsWith("INSERT INTO usage_events")) { if (usageWriteFails) throw new Error("simulated usage write failure"); state.usage.push(this.values); }
           if (this.sql.startsWith("UPDATE api_tokens")) state.updates.push(this.values);
           return { meta: { changes: 1 } };
         }
@@ -188,4 +188,17 @@ test("uses the Google AI Studio adapter without putting the key in the URL", asy
   assert.equal(captured.init.headers["x-goog-api-key"], "provider-secret");
   assert.equal(captured.url.includes("provider-secret"), false);
   assert.equal(JSON.parse(captured.init.body).contents[0].role, "user");
+});
+
+
+test("returns a successful completion if post-response usage logging fails", async t => {
+  const state = await makeState({ usageWriteFails: true });
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({
+    choices: [{ message: { content: "Completed once" }, finish_reason: "stop" }]
+  }), { status: 200 }));
+  const response = await call(state);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.choices[0].message.content, "Completed once");
+  assert.equal(response.headers.get("x-usage-recorded"), "false");
 });
