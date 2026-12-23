@@ -226,8 +226,14 @@ export default {
     if (!validId(probeId)) return json({ error: "Invalid probe identity" }, 400);
     let keyMap;
     try { keyMap = JSON.parse(env.PROBE_REPORT_HMAC_KEYS); } catch { return json({ error: "Probe key registry is invalid" }, 503); }
-    const probeSecret = keyMap && Object.hasOwn(keyMap, probeId) ? keyMap[probeId] : undefined;
-    if (typeof probeSecret !== "string" || probeSecret.length < 32) return json({ error: "Probe is not authorized" }, 401);
+    if (!keyMap || typeof keyMap !== "object" || Array.isArray(keyMap) ||
+        Object.keys(keyMap).length < 1 || Object.keys(keyMap).length > 100 ||
+        !Object.entries(keyMap).every(([id, secret]) => validId(id) &&
+          typeof secret === "string" && secret.length >= 32 && secret.length <= 256)) {
+      return json({ error: "Probe key registry is invalid" }, 503);
+    }
+    const probeSecret = Object.hasOwn(keyMap, probeId) ? keyMap[probeId] : undefined;
+    if (typeof probeSecret !== "string") return json({ error: "Probe is not authorized" }, 401);
     if (!await verifySignature(probeSecret, timestamp, body, signature)) return json({ error: "Signature verification failed" }, 401);
     let sanitized;
     try { sanitized = sanitizeReport(parsed); } catch (error) { return json({ error: error.message }, 400); }
