@@ -5,7 +5,7 @@
 })(typeof globalThis!=="undefined"?globalThis:this,function(){
  "use strict";
  function normalizeSearchText(value){
-  return String(value??"").normalize("NFKC").toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]/gu,"");
+  return String(value??"").normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
  }
  function values(value){
   if(Array.isArray(value))return value.flatMap(values);
@@ -14,10 +14,7 @@
  function matchesValues(candidates,query){
   const needle=normalizeSearchText(query);
   if(!needle)return true;
-  return values(candidates).some(value=>{
-   const candidate=normalizeSearchText(value);
-   return candidate.includes(needle);
-  });
+  return values(candidates).some(value=>normalizeSearchText(value).includes(needle));
  }
  function matchesProvider(provider,query){
   if(!normalizeSearchText(query))return true;
@@ -40,9 +37,7 @@
    });
    const modalities=new Set();
    (Array.isArray(provider?.models)?provider.models:[]).forEach(model=>{
-    values(model?.modalities).forEach(modality=>{
-     if(matchesValues([modality],query))modalities.add(modality);
-    });
+    values(model?.modalities).forEach(modality=>{if(matchesValues([modality],query))modalities.add(modality)});
    });
    modalities.forEach(value=>items.push({label:value,detail:"Modality",query:value}));
   });
