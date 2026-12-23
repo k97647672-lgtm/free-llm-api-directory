@@ -41,6 +41,9 @@ jobs:
       - name: Validate provider catalogue
         run: python scripts/validate_providers.py
 
+      - name: Validate provider verification metadata
+        run: python scripts/validate_provider_verification.py
+
       - name: Run multi-source discovery monitor
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
