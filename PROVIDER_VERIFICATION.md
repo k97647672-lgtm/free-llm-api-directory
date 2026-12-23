@@ -27,4 +27,47 @@ python scripts/validate_provider_verification.py
 python -m unittest discover -s tests -v
 ```
 
-The next stage can add a separately approved, quota-bounded endpoint test runner. It must use secrets supplied at runtime, never store them, and require explicit approval before sending authenticated requests.
+## Provider management screen
+
+The public directory includes a read-only provider management view backed by `providers.json` and `provider-verification.json`. It shows documentation review, endpoint test and free-access status separately; displays the last sanitized test summary and evidence links; and lets an operator copy the exact provider/model workflow inputs. It never asks for or receives API credentials.
+
+## Manually approved endpoint test
+
+The workflow `.github/workflows/manual-provider-endpoint-test.yml` performs one authenticated model-specific request only when its required `approve_endpoint_test` boolean is checked. It accepts exact provider and model catalogue IDs; arbitrary URLs, prompts, protocols and budgets are not workflow inputs.
+
+Hard limits are fixed in code:
+- Exactly one request, no retries or streaming.
+- Maximum 32 output tokens and a 15-second timeout.
+- HTTPS only, provider-specific hostname allowlist, redirects blocked.
+- Response body is read only for protocol validation and is never written to logs or the registry.
+- The fixed synthetic prompt is not configurable; no prompt, response text, API key, account ID or raw provider error body is persisted.
+- The runner records only status, HTTP status, latency, protocol, model ID, timestamp, one-request budget, timeout, output cap, unverified runner-region label and workflow run ID.
+- A successful endpoint test does not update `freeAccessStatus`; free eligibility requires a separate evidence review.
+
+### Secure credentials setup
+
+Create a GitHub Actions repository secret named `PROVIDER_TEST_CREDENTIALS` containing a JSON object keyed by provider ID. Example shape only—replace placeholders inside GitHub Settings, never in this repository or a chat:
+
+```json
+{
+  "groq": {"api_key": "YOUR_GROQ_KEY"},
+  "google-ai-studio": {"api_key": "YOUR_GEMINI_KEY"},
+  "cloudflare-workers-ai": {
+    "api_key": "YOUR_CLOUDFLARE_TOKEN",
+    "account_id": "YOUR_32_CHARACTER_ACCOUNT_ID"
+  }
+}
+```
+
+Only the selected provider's credential entry is used. Kilo's documented anonymous endpoint can be tested without an API key. Do not put secrets in workflow inputs, files, issues, pull requests or browser code.
+
+The workflow targets the GitHub Environment named `provider-verification`. Configure required reviewers for that environment in **Repository Settings → Environments** if you want GitHub to enforce a second approval before the job can access credentials. The workflow also requires the explicit checkbox for every run.
+
+### Running and recording a test
+
+1. After this workflow is merged to the default branch, open **Actions → Manually approved provider endpoint test → Run workflow**.
+2. Select the provider and exact model ID shown in the provider management screen. Check the approval box only after reviewing that provider's current quota and account terms.
+3. The runner sends one small request. Even a failed request may consume quota.
+4. The workflow creates a pull request containing the sanitized result in `provider-verification.json`. Review the result and merge that PR to update the management screen. No test result is silently published or merged.
+
+The manual workflow is not run by CI, the daily discovery job, the public website or page visits. Ordinary validation and unit tests remain offline and make no provider API calls.
