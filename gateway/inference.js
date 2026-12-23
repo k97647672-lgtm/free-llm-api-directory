@@ -214,6 +214,7 @@ async function runInference(request, env, requestId, account) {
     });
     const latency = Math.max(0, Date.now() - started);
     if (response.status < 200 || response.status >= 300) {
+      try { await response.body?.cancel(); } catch {}
       try { await recordUsage(env, requestId, account, keyRow, input.providerId, input.modelId,
         "upstream_rejected", response.status, latency, null, null); } catch {}
       return json({ error: { code: "upstream_rejected", message: "The selected provider did not accept the request.", upstreamStatus: response.status } }, 502, requestId);
