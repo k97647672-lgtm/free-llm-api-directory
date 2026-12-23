@@ -11,6 +11,9 @@
     ]
   },
   "previews": {},
+  "triggers": {
+    "crons": ["0 * * * *"]
+  },
   "d1_databases": [
     {
       "binding": "PLATFORM_DB",
