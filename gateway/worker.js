@@ -1,4 +1,5 @@
 import { handleAuthRequest } from "./auth.js";
+import { loadProviderKeyring, rotateProviderCredentialEnvelope } from "../platform/keyring.js";
 
 const CATALOGUE_PATH = "/providers.json";
 const MAX_CATALOGUE_BYTES = 2 * 1024 * 1024;
@@ -13,6 +14,28 @@ function json(data, status, id, cacheControl = "no-store") {
   }});
 }
 function requestId() { return crypto.randomUUID(); }
+function bytesFromBase64(value) {
+  const binary = atob(value);
+  return Uint8Array.from(binary, character => character.charCodeAt(0));
+}
+function base64FromBytes(value) {
+  if (typeof value === "string") return value;
+  const bytes = value instanceof ArrayBuffer ? new Uint8Array(value) : value;
+  if (!(bytes instanceof Uint8Array)) throw new Error("Invalid credential envelope storage");
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+function envelopeFromRow(row) {
+  return {
+    algorithm: row.algorithm,
+    keyVersion: Number(row.encryption_version),
+    ciphertext: base64FromBytes(row.ciphertext),
+    ciphertextIv: base64FromBytes(row.ciphertext_iv),
+    wrappedDek: base64FromBytes(row.wrapped_dek),
+    wrappedDekIv: base64FromBytes(row.wrapped_dek_iv)
+  };
+}
 
 async function readCatalogue(request, env) {
   if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") throw new Error("Asset binding unavailable");
@@ -42,6 +65,34 @@ export default {
       env.PLATFORM_DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now),
       env.PLATFORM_DB.prepare("DELETE FROM auth_rate_limits WHERE expires_at <= ?").bind(now)
     ]);
+
+    // Rotate a bounded batch per hour. Keep old KEKs configured until all
+    // records have been re-encrypted and the migration has been verified.
+    const keyring = loadProviderKeyring(env);
+    if (!keyring) return;
+    const pending = await env.PLATFORM_DB.prepare(
+      "SELECT id, account_id, algorithm, encryption_version, ciphertext, ciphertext_iv, wrapped_dek, wrapped_dek_iv FROM provider_keys WHERE encryption_version != ? ORDER BY updated_at ASC LIMIT 20"
+    ).bind(keyring.activeVersion).all();
+    const rows = pending?.results || [];
+    if (!rows.length) return;
+    const updates = [];
+    for (const row of rows) {
+      const envelope = await rotateProviderCredentialEnvelope({
+        envelope: envelopeFromRow(row),
+        ownerId: row.account_id,
+        keyId: row.id,
+        keyring
+      });
+      updates.push(env.PLATFORM_DB.prepare(
+        "UPDATE provider_keys SET algorithm = ?, encryption_version = ?, ciphertext = ?, ciphertext_iv = ?, wrapped_dek = ?, wrapped_dek_iv = ?, updated_at = ? WHERE id = ? AND account_id = ? AND encryption_version = ?"
+      ).bind(
+        envelope.algorithm, envelope.keyVersion,
+        bytesFromBase64(envelope.ciphertext), bytesFromBase64(envelope.ciphertextIv),
+        bytesFromBase64(envelope.wrappedDek), bytesFromBase64(envelope.wrappedDekIv),
+        now, row.id, row.account_id, row.encryption_version
+      ));
+    }
+    if (updates.length) await env.PLATFORM_DB.batch(updates);
   },
   async fetch(request, env) {
     const url = new URL(request.url);
