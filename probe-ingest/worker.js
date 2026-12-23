@@ -16,6 +16,10 @@ function pick(source, fields) {
 function validId(value) {
   return typeof value === "string" && /^[A-Za-z0-9._-]{1,80}$/.test(value);
 }
+function validBranch(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 100 &&
+    /^[A-Za-z0-9._/-]+$/.test(value) && !value.includes("..") && !value.startsWith("/") && !value.endsWith("/");
+}
 
 function validCatalogueId(value) {
   return typeof value === "string" && value.length > 0 && value.length <= 256 && !/[\u0000-\u001f\u007f]/.test(value);
@@ -207,7 +211,10 @@ export default {
     if (request.method !== "POST" || url.pathname !== "/v1/reports") return json({ error: "Not found" }, 404);
     const repositoryParts = typeof env.GITHUB_REPOSITORY === "string" ? env.GITHUB_REPOSITORY.split("/") : [];
     if (!env.PROBE_REPORT_HMAC_KEYS || typeof env.GITHUB_TOKEN !== "string" || env.GITHUB_TOKEN.length < 20 ||
-        repositoryParts.length !== 2 || !repositoryParts.every(part => /^[A-Za-z0-9_.-]{1,100}$/.test(part))) {
+        repositoryParts.length !== 2 || !repositoryParts.every(part => /^[A-Za-z0-9_.-]{1,100}$/.test(part)) ||
+        !validBranch(env.REPORT_BRANCH || "probe-reports") ||
+        !validBranch(env.BASE_BRANCH || "main") ||
+        (env.REPORT_BRANCH || "probe-reports") === (env.BASE_BRANCH || "main")) {
       return json({ error: "Service is not configured" }, 503);
     }
     if (!(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
