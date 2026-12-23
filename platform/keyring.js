@@ -19,9 +19,12 @@ export function loadProviderKeyring(env) {
   for (const [versionText, key] of Object.entries(parsed)) {
     const version = Number(versionText);
     if (!Number.isSafeInteger(version) || version < 1 || String(version) !== versionText ||
-        typeof key !== "string" || !key) {
+        typeof key !== "string" || !/^(?:[A-Za-z0-9+/]{43}=)$/.test(key)) {
       throw new Error("Provider keyring configuration is invalid");
     }
+    let decoded;
+    try { decoded = atob(key); } catch { throw new Error("Provider keyring configuration is invalid"); }
+    if (decoded.length !== 32) throw new Error("Provider keyring configuration is invalid");
     keys.set(version, key);
   }
   const activeVersion = Number(activeVersionRaw);
