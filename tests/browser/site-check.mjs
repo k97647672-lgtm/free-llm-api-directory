@@ -49,10 +49,7 @@ try {
   const mobileLayout = await page.evaluate(() => ({
     viewportWidth: window.innerWidth,
     documentWidth: document.documentElement.scrollWidth,
-    overflowingElements: [...document.querySelectorAll("body *")].map(element => {
-      const rect = element.getBoundingClientRect();
-      return { tag: element.tagName, id: element.id, className: typeof element.className === "string" ? element.className : "", left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) };
-    }).filter(element => {
+    overflowingElements: [...document.querySelectorAll("body *")].filter(element => {
       const rect = element.getBoundingClientRect();
       const clipped = element.closest(".table-wrap, .discovered-comparison");
       return !clipped && rect.width > 0 && (rect.right > window.innerWidth + 1 || rect.left < -1);
