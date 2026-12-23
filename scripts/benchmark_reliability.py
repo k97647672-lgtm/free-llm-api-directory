@@ -26,6 +26,18 @@ HISTORY = ROOT / "benchmarks" / "history.json"
 ARCHIVE = ROOT / "benchmarks" / "history"
 SUITE_FILE = ROOT / "benchmarks" / "task_suites" / "default.json"
 SUPPORTED_EVALUATORS = {"exact", "number", "json"}
+# Code-reviewed host allowlist: never derive credential destinations from the catalogue.
+TRUSTED_BENCHMARK_HOSTS = {
+    "google-ai-studio": {"generativelanguage.googleapis.com"},
+    "openrouter": {"openrouter.ai"},
+    "groq": {"api.groq.com"},
+    "cerebras": {"api.cerebras.ai"},
+    "nvidia": {"integrate.api.nvidia.com"},
+    "cloudflare-workers-ai": {"api.cloudflare.com"},
+    "cohere": {"api.cohere.ai"},
+    "kilo-ai-gateway": {"ai-gateway.kilo.ai"},
+    "alibaba-model-studio": {"dashscope-intl.aliyuncs.com"},
+}
 
 
 def load_task_suite(path: Path = SUITE_FILE) -> dict[str, Any]:
@@ -121,27 +133,21 @@ def eligible_models(catalogue: dict[str, Any], credentials: dict[str, dict[str, 
 
 
 def provider_base_url(provider: dict[str, Any], model: dict[str, Any], auth: dict[str, str]) -> str:
-    """Resolve a catalogue endpoint without allowing credentials to leave its provider host."""
+    """Resolve a catalogue endpoint only on a code-reviewed provider hostname."""
+    allowed_hosts = TRUSTED_BENCHMARK_HOSTS.get(provider.get("id"))
+    if not allowed_hosts:
+        raise ValueError("provider is not approved for credentialed benchmarking")
     provider_base = str(provider.get("baseUrl") or "").rstrip("/")
     model_base = str(model.get("baseUrl") or provider_base).rstrip("/")
-    if not provider_base:
-        raise ValueError("provider must declare a trusted baseUrl")
     trusted = urlparse(provider_base)
     parsed = urlparse(model_base)
     if (trusted.scheme != "https" or not trusted.hostname or trusted.username or trusted.password
-            or trusted.port not in (None, 443) or trusted.query or trusted.fragment):
-        raise ValueError("provider baseUrl must be a trusted HTTPS origin")
-    allowed_hosts = {trusted.hostname.lower()}
-    declared_hosts = provider.get("allowedEndpointHosts", [])
-    if not isinstance(declared_hosts, list):
-        raise ValueError("allowedEndpointHosts must be an array")
-    for host in declared_hosts:
-        if not isinstance(host, str) or not host or "/" in host or ":" in host or "@" in host:
-            raise ValueError("invalid allowed endpoint hostname")
-        allowed_hosts.add(host.rstrip(".").lower())
+            or trusted.port not in (None, 443) or trusted.query or trusted.fragment
+            or trusted.hostname.lower() not in allowed_hosts):
+        raise ValueError("provider baseUrl is not approved")
     if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
             or parsed.port not in (None, 443) or parsed.query or parsed.fragment
-            or parsed.hostname.rstrip(".").lower() not in allowed_hosts
+            or parsed.hostname.lower() not in allowed_hosts
             or "." not in parsed.hostname or parsed.hostname.lower() in {"localhost", "localhost.localdomain"}):
         raise ValueError("model endpoint host is not approved for this provider")
     if provider.get("accountIdRequired"):
