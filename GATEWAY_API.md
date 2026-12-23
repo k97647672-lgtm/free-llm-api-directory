@@ -80,6 +80,38 @@ The request body for creating a key is:
 - A successful check proves only that one request worked at that time. It does not establish free access, quota, future availability or production suitability.
 - Current supported adapters are Google AI Studio, OpenRouter, Groq, Cerebras, NVIDIA, Cohere, Kilo AI Gateway and Alibaba Model Studio. Cloudflare Workers AI remains unsupported by this check until its account identifier can be stored and handled as a separate verified field.
 
+## Inference endpoint (opt-in, non-streaming)
+
+### `POST /api/v1/chat/completions`
+
+This route is disabled unless the Worker runtime variable `INFERENCE_ENABLED=true` is explicitly set. It requires a browser session or a bearer token with `inference:invoke`.
+
+Example request:
+
+```json
+{
+  "providerId": "groq",
+  "modelId": "openai/gpt-oss-120b",
+  "keyId": "11111111-1111-4111-8111-111111111111",
+  "messages": [{ "role": "user", "content": "Hello" }],
+  "max_tokens": 256,
+  "temperature": 0.7,
+  "stream": false,
+  "acknowledgeCharges": true
+}
+```
+
+- The caller explicitly selects the provider, exact catalogue model and owned provider-key record. The key lookup is account-scoped.
+- `acknowledgeCharges: true` is mandatory. The provider may charge for any request; the directory does not guarantee free access.
+- Only OpenAI-compatible and Google AI Studio adapters in the reviewed hostname allowlist are accepted. The endpoint does not accept arbitrary URLs, headers, provider fallbacks or client-supplied provider credentials.
+- Streaming is rejected. Requests are bounded to 20 messages, 20,000 total message characters, 512 output tokens and a 20-second timeout. Upstream responses are capped at 1 MiB.
+- The Worker makes one upstream request, follows no redirects, performs no retries and does not fail over to another model or provider.
+- Provider error bodies and credentials are never returned. The response uses an OpenAI-compatible non-streaming completion shape.
+- Usage is stored in the additive `0002_usage_events.sql` ledger using only account/token/key/provider/model IDs, normalized status, latency and upstream-reported token counts. Prompts, completions and credentials are never stored. If usage persistence fails after a successful upstream response, the completion is still returned with `x-usage-recorded: false` to avoid encouraging a duplicate billable retry.
+- Rate limits currently apply per account (30 requests per 15 minutes) and per API token (20 per 15 minutes). Add the Cloudflare edge rules in `CLOUDFLARE_EDGE_SECURITY.md` as an additional layer.
+
+The D1 migration `migrations/0002_usage_events.sql` must be applied before enabling inference. The feature flag remains off by default. Provider-specific free-tier, quota and cost information is not inferred from a successful completion.
+
 ## Platform API tokens
 
 Only a browser session can create, list, update or revoke API tokens. Tokens are shown once at creation; D1 stores only the SHA-256 digest.
@@ -91,7 +123,7 @@ Only a browser session can create, list, update or revoke API tokens. Tokens are
 | PUT | `/api/v1/tokens/:id` | Update token label/scopes |
 | DELETE | `/api/v1/tokens/:id` | Revoke a token |
 
-Allowed scopes are currently `keys:read` and `keys:write`. Tokens are account-scoped, revocable, and capped at 20 active tokens per account. A token cannot create or manage other tokens. Inference scopes are deliberately unavailable until a protected inference endpoint exists.
+Allowed scopes are currently `keys:read`, `keys:write` and `inference:invoke`. Tokens are account-scoped, revocable, and capped at 20 active tokens per account. A token cannot create or manage other tokens. Inference scopes are deliberately unavailable until a protected inference endpoint exists.
 
 Example create request:
 
@@ -134,7 +166,7 @@ The hourly Cron Trigger rotates at most 20 existing credential envelopes per run
 
 - Provider-specific credential verification/check routes.
 - Model availability and quota checks per user's own provider credential.
-- `/api/v1/chat/completions`, inference proxy, model routing and failover.
+- Automatic model routing, paid fallback and failover; callers currently pin one provider and model.
 - Usage accounting, budgets and per-token inference throttles.
 - Cloudflare edge WAF/rate-limit policy.
 
