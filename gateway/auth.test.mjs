@@ -27,6 +27,11 @@ function dbStub({ rateCount = 1, account = null, flow = null, session = null } =
           return null;
         }
       };
+    },
+    async batch(statements) {
+      const results = [];
+      for (const statement of statements) results.push(await statement.run());
+      return results;
     }
   };
 }
@@ -180,18 +185,42 @@ test("logout revokes the session and clears the browser cookie", async () => {
   assert.match(response.headers.get("set-cookie"), /__Host-llm_session=;/);
 });
 
-test("signup refuses an identity project that auto-confirms email addresses", async t => {
-  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({
-    access_token: "unexpected-session-token",
-    user: confirmedUser
-  }), { status: 200 }));
+test("signup with an already-confirmed Supabase identity creates a platform session", async t => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    calls.push(String(url));
+    if (calls.length === 1) return new Response(JSON.stringify({
+      access_token: "supabase-signup-access-token", user: confirmedUser
+    }), { status: 200 });
+    return new Response(JSON.stringify(confirmedUser), { status: 200 });
+  });
+  const response = await call("/api/v1/auth/signup", request("/api/v1/auth/signup", {
+    method: "POST",
+    body: { email: "person@example.com", password: "correct-horse-battery-staple" },
+    headers: { origin: "https://app.example.test" }
+  }), env({ PLATFORM_DB: dbStub({ account }) }));
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 2);
+  assert.match(response.headers.get("set-cookie"), /__Host-llm_session=.*Secure.*HttpOnly.*SameSite=Lax/);
+  assert.equal((await response.json()).account.emailVerified, true);
+});
+
+test("signup never creates a session from an unverified Supabase access token", async t => {
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls += 1;
+    return new Response(JSON.stringify(calls === 1
+      ? { access_token: "supabase-signup-access-token" }
+      : { id: "supabase-user-1", email: "person@example.com" }), { status: 200 });
+  });
   const response = await call("/api/v1/auth/signup", request("/api/v1/auth/signup", {
     method: "POST",
     body: { email: "person@example.com", password: "correct-horse-battery-staple" },
     headers: { origin: "https://app.example.test" }
   }));
-  assert.equal(response.status, 503);
-  assert.equal((await response.json()).error.code, "email_confirmation_required");
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error.code, "email_not_verified");
+  assert.equal(response.headers.get("set-cookie"), null);
 });
 
 test("auth configuration requires a sufficiently strong rate-limit HMAC secret", async () => {
