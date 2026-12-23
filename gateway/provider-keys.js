@@ -60,6 +60,10 @@ async function createKey(request, env, requestId, account) {
       !await knownProvider(request, env, body.providerId)) {
     return json({ error: { code: "invalid_provider_key", message: "Provide a supported provider, label and valid credential." } }, 400, requestId);
   }
+  const count = await env.PLATFORM_DB.prepare(
+    "SELECT COUNT(*) AS count FROM provider_keys WHERE account_id = ?"
+  ).bind(account.id).first();
+  if (Number(count?.count || 0) >= 100) return json({ error: { code: "provider_key_limit_reached" } }, 409, requestId);
   const keyring = loadProviderKeyring(env);
   if (!keyring) return json({ error: { code: "credential_vault_unavailable" } }, 503, requestId);
   const id = crypto.randomUUID();
