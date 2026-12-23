@@ -201,7 +201,7 @@ async function handleSignup(request, env, cfg, requestId) {
     return json({ error: { code: "invalid_signup", message: "Enter a valid email and a password of 12–72 UTF-8 bytes." } }, 400, requestId);
   }
   const email = body.email.trim().toLowerCase();
-  const redirectTo = new URL("/?auth=confirm", cfg.appOrigin).toString();
+  const redirectTo = cfg.appOrigin + "/";
   const { response, body: signupResult } = await supabaseRequest(cfg,
     "/auth/v1/signup?redirect_to=" + encodeURIComponent(redirectTo), {
       method: "POST", body: JSON.stringify({ email, password: body.password })
