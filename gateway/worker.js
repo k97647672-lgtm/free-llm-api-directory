@@ -2,6 +2,7 @@ import { handleAuthRequest } from "./auth.js";
 import { handleProviderKeyRequest } from "./provider-keys.js";
 import { handleProviderCheckRequest } from "./provider-check.js";
 import { handleApiTokenRequest } from "./api-tokens.js";
+import { handleInferenceRequest } from "./inference.js";
 import { loadProviderKeyring, rotateProviderCredentialEnvelope } from "../platform/keyring.js";
 
 const CATALOGUE_PATH = "/providers.json";
@@ -112,6 +113,9 @@ export default {
     }
     if (url.pathname === "/api/v1/tokens" || url.pathname.startsWith("/api/v1/tokens/")) {
       return handleApiTokenRequest(request, env, url, id);
+    }
+    if (url.pathname === "/api/v1/chat/completions") {
+      return handleInferenceRequest(request, env, url, id);
     }
     if (request.method !== "GET") return json({ error: { code: "method_not_allowed", message: "Only GET is supported by this public API." } }, 405, id);
     if (url.pathname === "/api/v1/health") return json({ status: "ok", service: "free-llm-api-directory-gateway", apiVersion: 1 }, 200, id);
