@@ -64,6 +64,8 @@ The Wrangler configuration binds the existing D1 database as `PLATFORM_DB`. The 
 - `SUPABASE_ANON_KEY`: the project's publishable key, configured as a Worker secret/variable and never pasted into source code.
 - `APP_ORIGIN`: `https://free-llm-api-directory.k97647672.workers.dev`
 - `AUTH_RATE_LIMIT_SECRET`: a cryptographically random secret of at least 32 characters, configured as a Worker secret. Do not commit or share it.
+- `PROVIDER_KEY_ENCRYPTION_KEYS`: a JSON keyring mapping integer versions to independent base64-encoded 32-byte random KEKs. Configure it as a Worker secret; retain old versions during rotation.
+- `PROVIDER_KEY_ACTIVE_VERSION`: the positive integer version used for new provider credentials and as the target for scheduled rotation.
 
 No service-role/secret key, Google OAuth secret, callback URL, custom SMTP credential, or custom domain is required for this flow. Configure production and preview values separately.
 
@@ -86,3 +88,16 @@ A selected model is not proof that a provider key can call it. Provider-specific
 - Complete keyring rotation, owner-scoped provider-key CRUD and provider-specific access checks before accepting real provider credentials.
 
 Do not enter real provider API keys into the site until the Worker, database binding, identity service and preview security tests are all verified.
+
+
+## Provider keys and platform API tokens
+
+Authenticated provider-key routes are available at `/api/v1/keys`. They list, create, update and delete only credentials belonging to the current account. New credentials are encrypted before D1 persistence; responses contain metadata only. Provider IDs must exist in the reviewed public catalogue. The Worker never accepts a caller-supplied upstream URL.
+
+The key vault requires both `PROVIDER_KEY_ENCRYPTION_KEYS` and `PROVIDER_KEY_ACTIVE_VERSION`. Without a valid keyring, credential writes fail closed. Generate a random 32-byte key for each version, base64-encode it, and keep the JSON map only in a Worker secret. Do not use a key from an example or commit the value.
+
+The hourly Worker Cron Trigger rotates at most 20 credential envelopes per run to the active key version. During rotation, keep old key versions in the secret map. Remove an old key only after confirming that no D1 `provider_keys` row references that version and validating the new ciphertext. Missing old key material causes rotation to fail closed.
+
+Platform API tokens are managed through `/api/v1/tokens` using a browser session. The token is shown once; only its SHA-256 digest is stored in D1. Current scopes are limited to `keys:read` and `keys:write`; tokens cannot manage other tokens and no inference scope is issued. Browser cookie mutations require the exact app Origin; bearer-token operations use explicit scopes.
+
+These endpoints are code-complete but still require preview integration testing and Cloudflare runtime-secret configuration before accepting real production credentials. Provider access verification, inference routing and failover remain disabled.
