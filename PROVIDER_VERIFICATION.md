@@ -63,6 +63,8 @@ Only the selected provider's credential entry is used. Kilo's documented anonymo
 
 The workflow targets the GitHub Environment named `provider-verification`. Configure required reviewers for that environment in **Repository Settings → Environments** if you want GitHub to enforce a second approval before the job can access credentials. The workflow also requires the explicit checkbox for every run.
 
+To let the workflow open the sanitized result PR automatically, enable **Allow GitHub Actions to create and approve pull requests** under **Repository Settings → Actions → General**. The workflow uses the narrowly scoped run token with only contents and pull-request write permissions.
+
 ### Running and recording a test
 
 1. After this workflow is merged to the default branch, open **Actions → Manually approved provider endpoint test → Run workflow**.
