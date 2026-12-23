@@ -13,7 +13,7 @@ const envBase = {
   AUTH_RATE_LIMIT_SECRET: "test-secret-that-is-at-least-32-bytes"
 };
 function database() {
-  const state = { inserts: [], updates: [], tokenRow: null, list: [] };
+  const state = { inserts: [], updates: [], lookups: [], tokenRow: null, list: [] };
   state.db = {
     prepare(sql) {
       return {
@@ -22,7 +22,7 @@ function database() {
         async first() {
           if (this.sql.includes("FROM sessions s JOIN accounts")) return account;
           if (this.sql.includes("COUNT(*) AS count FROM api_tokens")) return { count: state.list.length };
-          if (this.sql.includes("FROM api_tokens t JOIN accounts")) return state.tokenRow;
+          if (this.sql.includes("FROM api_tokens t JOIN accounts")) { state.lookups.push(this.values); return state.tokenRow; }
           return null;
         },
         async all() { return { results: state.list }; },
@@ -101,6 +101,9 @@ test("bearer tokens authenticate only when the requested scope is present", asyn
   assert.equal(allowed.id, account.id);
   assert.equal(allowed.authMethod, "api_token");
   assert.equal(denied, null);
+  assert.equal(Buffer.compare(Buffer.from(state.lookups[0][0]), Buffer.from(digest)), 0);
+  assert.equal(state.updates.length, 1);
+  assert.equal(state.updates[0][1], "token-1");
 });
 
 test("token mutations require the configured same origin", async () => {
@@ -110,5 +113,25 @@ test("token mutations require the configured same origin", async () => {
     body: { label: "CLI", scopes: ["keys:read"] }
   }, state);
   assert.equal(response.status, 403);
+  assert.equal(state.inserts.length, 0);
+});
+
+
+test("revokes only the current account's active token", async () => {
+  const state = database();
+  const response = await call("/api/v1/tokens/11111111-1111-4111-8111-111111111111", { method: "DELETE" }, state);
+  assert.equal(response.status, 200);
+  assert.equal(state.updates.length, 1);
+  assert.equal(state.updates[0][1], "11111111-1111-4111-8111-111111111111");
+  assert.equal(state.updates[0][2], "account-1");
+});
+
+test("does not allow a bearer token to manage other API tokens", async () => {
+  const state = database();
+  const token = "llm_" + "B".repeat(43);
+  const response = await handleApiTokenRequest(request("/api/v1/tokens", {
+    bearer: token, method: "POST", body: { label: "Escalation", scopes: ["keys:write"] }
+  }), { ...envBase, PLATFORM_DB: state.db }, new URL("https://app.example.test/api/v1/tokens"), "request-1");
+  assert.equal(response.status, 401);
   assert.equal(state.inserts.length, 0);
 });
