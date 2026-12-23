@@ -18,6 +18,7 @@ on:
       - "index.html"
       - "styles.css"
       - "probe-ingest/**"
+      - "scripts/run_probe.py"
       - ".github/workflows/provider-data-validation.yml"
       - ".github/workflows/daily-llm-discovery.yml"
       - ".github/workflows/reliability-benchmark.yml"
