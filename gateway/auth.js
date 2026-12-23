@@ -267,6 +267,19 @@ async function handleLogout(request, cfg, requestId) {
   }
   return json({ ok: true }, 200, requestId, { "set-cookie": clearCookie(SESSION_COOKIE) });
 }
+export async function getAuthenticatedAccount(request, env) {
+  const cfg = config(env);
+  return requireSession(request, cfg);
+}
+export function hasValidMutationOrigin(request, env) {
+  try {
+    const appOrigin = new URL(env.APP_ORIGIN).origin;
+    return originAllowed(request, appOrigin);
+  } catch {
+    return false;
+  }
+}
+
 async function handleMe(request, cfg, requestId) {
   const account = await requireSession(request, cfg);
   if (!account) return json({ error: { code: "unauthenticated" } }, 401, requestId);
