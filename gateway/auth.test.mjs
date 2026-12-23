@@ -145,14 +145,14 @@ test("verified email/password login creates an opaque HttpOnly platform session"
     }
     return new Response(JSON.stringify(confirmedUser), { status: 200 });
   });
-  const bindings = env({ PLATFORM_DB: dbStub({ account }), AUTH_TEST_DEBUG: true });
+  const bindings = env({ PLATFORM_DB: dbStub({ account }) });
   const response = await call("/api/v1/auth/login", request("/api/v1/auth/login", {
     method: "POST", body: { email: "person@example.com", password: "correct-horse-battery-staple" },
     headers: { origin: "https://app.example.test" }
   }), bindings);
   assert.equal(response.status, 200);
   assert.equal(calls.length, 2);
-  assert.match(response.headers.get("set-cookie"), /__Host-llm_session=.*HttpOnly.*Secure.*SameSite=Lax/);
+  assert.match(response.headers.get("set-cookie"), /__Host-llm_session=.*Secure.*HttpOnly.*SameSite=Lax/);
   const body = await response.json();
   assert.equal(body.account.emailVerified, true);
   assert.equal(body.account.id, "platform-account-1");
@@ -189,7 +189,7 @@ test("Google OAuth callback consumes its PKCE flow and clears the transient cook
   const path = "/api/v1/auth/google/callback?code=oauth-code";
   const response = await call(path, request(path, {
     cookie: "__Host-llm_oauth=" + flowId
-  }), env({ PLATFORM_DB: dbStub({ account, flow: { code_verifier: "stored-verifier" } }), AUTH_TEST_DEBUG: true }));
+  }), env({ PLATFORM_DB: dbStub({ account, flow: { code_verifier: "stored-verifier" } }) }));
   assert.equal(response.status, 303);
   assert.equal(new URL(response.headers.get("location")).searchParams.get("auth"), "google");
   assert.match(response.headers.get("set-cookie"), /__Host-llm_session=/);
