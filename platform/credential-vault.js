@@ -58,11 +58,12 @@ export async function encryptProviderCredential({
   const dekBytes = cryptoImpl.getRandomValues(new Uint8Array(KEY_BYTES));
   const credentialIv = cryptoImpl.getRandomValues(new Uint8Array(IV_BYTES));
   const wrappedDekIv = cryptoImpl.getRandomValues(new Uint8Array(IV_BYTES));
+  let plaintextBytes;
 
   try {
     const kek = await importAesKey(cryptoImpl.subtle, kekBytes, ["encrypt"]);
     const dek = await importAesKey(cryptoImpl.subtle, dekBytes, ["encrypt"]);
-    const plaintextBytes = encoder.encode(plaintext);
+    plaintextBytes = encoder.encode(plaintext);
     const ciphertext = await cryptoImpl.subtle.encrypt(
       { name: ALGORITHM, iv: credentialIv, additionalData: associatedData(ownerId, keyId, keyVersion, "credential"), tagLength: 128 },
       dek,
@@ -73,7 +74,6 @@ export async function encryptProviderCredential({
       kek,
       dekBytes
     );
-    plaintextBytes.fill(0);
     return {
       algorithm: "AES-256-GCM",
       keyVersion,
@@ -83,6 +83,7 @@ export async function encryptProviderCredential({
       wrappedDekIv: toBase64(wrappedDekIv)
     };
   } finally {
+    plaintextBytes?.fill(0);
     kekBytes.fill(0);
     dekBytes.fill(0);
   }
