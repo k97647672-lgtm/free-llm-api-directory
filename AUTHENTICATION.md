@@ -4,14 +4,14 @@
 
 The platform supports public self-service registration using **email and password only**. Google sign-in and Google Cloud are not required. Users obtain their own model-provider API keys directly from those providers; platform login credentials and provider API keys remain separate.
 
-Email/password registration requires email confirmation before a platform session is created. Supabase Auth manages password hashing, confirmation emails and identity tokens. The Worker creates its own opaque platform session only after verifying the Supabase user and confirmed email.
+Supabase Auth manages password hashing, confirmation emails and identity tokens. The Worker creates its own opaque platform session only after independently verifying the Supabase user and confirming that Supabase marks the email as verified. When email confirmation is enabled, registration returns an enumeration-safe 202 response and the user completes the email-link flow. If the Supabase project has confirmation disabled and returns an access token, the Worker validates that token against Supabase and creates a session only if the returned identity is already confirmed.
 
 The code does not require custom SMTP, a custom domain, a custom email template, or a Supabase service-role key. Supabase's default confirmation email is used for initial testing. Its delivery limits may be restrictive; configure a verified sender and SMTP service before public launch.
 
 ## Email/password flow
 
 - `POST /api/v1/auth/signup` validates the email/password and sends the signup request to Supabase with a fixed, same-origin redirect target: the configured app root (`/`), which is already in the Supabase redirect allowlist.
-- Supabase sends its normal **Confirm signup** email using the project's default template and default verification URL.
+- When email confirmation is enabled, Supabase sends its normal **Confirm signup** email using the project's default template and default verification URL. When confirmation is disabled, Supabase may return an access token; the Worker verifies it through `/auth/v1/user` and creates a local session only if the identity is confirmed.
 - Supabase verifies the email, then redirects the browser to the allowlisted Worker origin with the short-lived Supabase session in the URL fragment.
 - The browser client detects the signup type in the returned URL fragment, reads only the access token, immediately removes the fragment from browser history, and POSTs the access token to `/api/v1/auth/email/complete`.
 - The Worker calls Supabase's authenticated user endpoint, requires a confirmed email, and creates the platform's own session cookie. The Supabase access token is not persisted in localStorage, cookies, D1, or logs.
@@ -39,6 +39,8 @@ Google OAuth endpoints are intentionally not part of this email-only implementat
 - Signup, email completion and logout require an exact same-origin `Origin` header.
 - State-changing requests have a small JSON body limit and use same-origin browser requests.
 - Signup, login and email completion have D1-backed per-IP request limits. Stored rate-limit identifiers are HMACs keyed by a Worker secret, not raw IP addresses or guessable plain hashes.
+- Expired session and rate-limit rows are cleaned by an hourly Worker Cron Trigger, not by global DELETE sweeps on every authentication request.
+- Account upsert and session insertion are grouped into a transactional D1 batch so a partial session-creation failure does not leave a half-completed account/session write.
 - Supabase also applies its own Auth rate limits. Add Cloudflare edge rate limits/WAF rules before public launch; D1 counters are a baseline control, not a replacement for edge abuse protection.
 - No session token, provider key, password, or platform API token is stored in localStorage or included in application logs.
 - Authentication responses avoid disclosing whether an email address already has an account.
