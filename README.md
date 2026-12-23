@@ -31,6 +31,14 @@ Generated snippets are starting templates. Tool configuration formats change, an
 ## Data quality
 This is a starter dataset, not a live quota monitor. Some context lengths and signup requirements are marked as variable or uncertain. Verify provider docs and account console before use. Trial credits are not classified as permanently free.
 
+## Live routed model catalogue
+
+The daily discovery workflow also builds `catalogue/live/openrouter.json` from OpenRouter's public model API. This is a separate, generated inventory of models currently listed by that router; it does not replace the curated `providers.json` directory.
+
+The live snapshot records the route ID, display name, context length, input/output modalities, supported parameters, and published pricing fields. Pricing is classified as `priced`, `pricing_unknown`, or `zero_token_price_candidate`. A zero prompt and completion price is deliberately **not** labelled as verified free access: separately metered features, provider conditions, account limits, availability, and eligibility can still apply. The snapshot does not automatically add models to the curated free-API directory.
+
+The generated file is refreshed by the existing daily workflow and committed alongside discovery state. If the upstream API returns malformed, empty, duplicate, or oversized data, generation fails rather than overwriting the previous snapshot. No API key is required for this public catalogue request.
+
 ## Multi-source discovery monitor
 
 The daily GitHub Actions workflow runs a data-driven discovery monitor. Its source registry is
