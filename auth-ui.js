@@ -67,9 +67,6 @@
   });
   loginTab.addEventListener("click", () => setMode("login"));
   signupTab.addEventListener("click", () => setMode("signup"));
-  $("authGoogle").addEventListener("click", () => {
-    window.location.assign("/api/v1/auth/google");
-  });
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
@@ -119,13 +116,12 @@
 
   const params = new URLSearchParams(window.location.search);
   const authResult = params.get("auth");
-  if (authResult === "verified" || authResult === "google") {
+  if (authResult === "verified") {
     window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
     dialog.showModal();
   }
   refreshAccount().then(account => {
     if (!account) return;
     if (authResult === "verified") accountEmail.textContent = "Email verified. Signed in as " + account.email;
-    if (authResult === "google") accountEmail.textContent = "Signed in with Google as " + account.email;
   });
 })();
