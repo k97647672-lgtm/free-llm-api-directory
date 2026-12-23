@@ -12,6 +12,8 @@ on:
       - "probe-ingest/**"
       - "tests/test_*.py"
       - "app.js"
+      - "search.js"
+      - "tests/test_*.cjs"
       - "index.html"
       - "styles.css"
       - ".github/workflows/provider-data-validation.yml"
@@ -29,6 +31,8 @@ on:
       - "probe-ingest/**"
       - "tests/test_*.py"
       - "app.js"
+      - "search.js"
+      - "tests/test_*.cjs"
       - "index.html"
       - "styles.css"
       - ".github/workflows/provider-data-validation.yml"
@@ -56,7 +60,9 @@ jobs:
         run: python -m unittest discover -s tests -p "test_*.py" -v
       - name: Check JavaScript syntax
         run: |
+          node --check search.js
           node --check app.js
+          node --test tests/test_search.cjs
           node --check probe-ingest/worker.js
           node --test probe-ingest/test_worker.mjs
       - name: Compile Python scripts and tests

@@ -88,27 +88,10 @@ function hideSearchSuggestions(){
  if(!box)return;box.hidden=true;box.innerHTML="";input.setAttribute("aria-expanded","false");input.removeAttribute("aria-activedescendant");activeSearchSuggestion=-1;searchSuggestions=[];
 }
 function updateSearchSuggestions(){
- const input=$("search"),box=$("searchSuggestions"),q=input.value.trim().toLocaleLowerCase();
+ const input=$("search"),box=$("searchSuggestions"),q=input.value.trim();
  activeSearchSuggestion=-1;input.removeAttribute("aria-activedescendant");
  if(!q||!state.data){hideSearchSuggestions();return}
- const items=[],modalities=new Set();
- state.data.providers.forEach(p=>{
-  const providerName=String(p.name||"");
-  if([providerName,p.id].filter(Boolean).some(v=>String(v).toLocaleLowerCase().includes(q)))items.push({label:providerName,detail:"Provider",query:providerName});
-  (Array.isArray(p.models)?p.models:[]).forEach(m=>{
-   const label=String(m.name||m.model||m.id||"");
-   if([label,m.model,m.id].filter(Boolean).some(v=>String(v).toLocaleLowerCase().includes(q)))
-    items.push({label,detail:providerName+(m.id?" · "+m.id:""),query:label});
-   (Array.isArray(m.modalities)?m.modalities:[]).forEach(value=>{
-    const modality=String(value||"");
-    if(modality.toLocaleLowerCase().includes(q))modalities.add(modality);
-   });
-  });
- });
- modalities.forEach(value=>items.push({label:value,detail:"Modality",query:value}));
- const seen=new Set();
- searchSuggestions=items.filter(x=>{const k=x.label.toLocaleLowerCase()+"|"+x.detail.toLocaleLowerCase();if(seen.has(k))return false;seen.add(k);return true})
-  .sort((a,b)=>a.label.localeCompare(b.label,undefined,{sensitivity:"base"})||a.detail.localeCompare(b.detail,undefined,{sensitivity:"base"})).slice(0,10);
+ searchSuggestions=DirectorySearch.buildSuggestions(state.data.providers,q,10);
  box.innerHTML=searchSuggestions.length?searchSuggestions.map((x,i)=>'<button type="button" class="search-suggestion" role="option" id="searchSuggestion-'+i+'" aria-selected="false" data-suggestion-index="'+i+'"><span class="search-suggestion-main">'+escapeHtml(x.label)+'</span><span class="search-suggestion-type">'+escapeHtml(x.detail)+'</span></button>').join(""):'<div class="search-suggestion-empty">No matching providers, models or modalities. Try another name or model ID.</div>';
  box.hidden=false;input.setAttribute("aria-expanded","true");
 }
@@ -128,7 +111,8 @@ function render(){
  const accessLabels={free_model:t("freeModels"),free_tier:t("freeTier"),developer_access:t("developerAccess"),trial:t("trial"),legacy_restricted:t("legacyRestricted")};
  const visibleGroups=[];
  state.data.providers.forEach(provider=>{
-  const models=(Array.isArray(provider.models)?provider.models:[]).filter(m=>(!q||[provider.name,m.name,m.model,m.id,...(Array.isArray(m.modalities)?m.modalities:[])].join(" ").toLowerCase().includes(q))&&(!mod||mod==="all"||(Array.isArray(m.modalities)?m.modalities:[]).some(x=>String(x).toLowerCase().includes(mod)))&&(!strict||["free_model","free_tier"].includes(m.accessType))&&(state.status==="all"||m.accessType===accessByStatus[state.status]));
+  const providerMatch=DirectorySearch.matchesProvider(provider,q);
+  const models=(Array.isArray(provider.models)?provider.models:[]).filter(m=>(!q||providerMatch||DirectorySearch.matchesModel(m,q))&&(!mod||mod==="all"||(Array.isArray(m.modalities)?m.modalities:[]).some(x=>String(x).toLowerCase().includes(mod)))&&(!strict||["free_model","free_tier"].includes(m.accessType))&&(state.status==="all"||m.accessType===accessByStatus[state.status]));
   const cardOk=card==="all"||(card==="no"&&!/required/i.test(provider.card))||(card==="yes"&&/required/i.test(provider.card));
   if(!models.length||!cardOk)return;
   const byAccess=new Map();
