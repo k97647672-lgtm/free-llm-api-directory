@@ -44,7 +44,7 @@ function validateRequest(body) {
       typeof body.providerId !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(body.providerId) ||
       typeof body.modelId !== "string" || body.modelId.length < 1 || body.modelId.length > 200 ||
       typeof body.keyId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.keyId) ||
-      body.acknowledgeCharges !== true || body.stream === true ||
+      body.acknowledgeCharges !== true || (body.stream !== undefined && body.stream !== false) ||
       !Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > MAX_MESSAGES) {
     return null;
   }
@@ -103,7 +103,7 @@ function parseCompletion(data, style) {
   if (!validProviderResponse(data, style)) return null;
   if (style === "google") {
     const candidate = data.candidates[0];
-    const content = candidate.content.parts.map(part => part.text || "").join("");
+    const content = candidate.content.parts.map(part => part?.text || "").join("");
     return {
       content,
       finishReason: typeof candidate.finishReason === "string" ? candidate.finishReason.toLowerCase() : "stop",
