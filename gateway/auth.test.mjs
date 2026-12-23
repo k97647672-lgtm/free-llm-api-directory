@@ -78,7 +78,7 @@ test("signup sends the password only to Supabase and returns an enumeration-safe
   }));
   assert.equal(response.status, 202);
   assert.match((await response.json()).message, /verification email/i);
-  assert.equal(new URL(sentUrl).searchParams.get("redirect_to"), "https://app.example.test/?auth=confirm");
+  assert.equal(new URL(sentUrl).searchParams.get("redirect_to"), "https://app.example.test/");
   assert.equal(sentBody.email, "person@example.com");
   assert.equal(sentBody.password, "correct-horse-battery-staple");
 });
