@@ -190,7 +190,8 @@ test("Google OAuth callback consumes its PKCE flow and clears the transient cook
   const response = await call(path, request(path, {
     cookie: "__Host-llm_oauth=" + flowId
   }), env({ PLATFORM_DB: dbStub({ account, flow: { code_verifier: "stored-verifier" } }), AUTH_TEST_DEBUG: true }));
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 303);
+  assert.equal(new URL(response.headers.get("location")).searchParams.get("auth"), "google");
   assert.match(response.headers.get("set-cookie"), /__Host-llm_session=/);
   assert.match(response.headers.get("set-cookie"), /__Host-llm_oauth=;/);
 });
