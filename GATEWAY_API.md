@@ -55,7 +55,7 @@ The KEK must be a base64-encoded 32-byte random value held only as a Worker secr
 
 ### Not enabled yet
 
-- No D1 database has been provisioned or bound to the Worker.
+- The `free-llm-platform-db` D1 database has been provisioned and its migration verified. The `PLATFORM_DB` binding is declared in the PR's Wrangler configuration; it becomes active in Cloudflare when the Worker runtime configuration is deployed.
 - The migration has not been applied to any database.
 - No authentication/session provider has been selected.
 - No API token issuance, key CRUD, key verification, provider proxy or inference endpoint is active.
@@ -90,12 +90,10 @@ The Worker now routes these same-origin account endpoints to the Supabase Auth a
 
 - `POST /api/v1/auth/signup`
 - `POST /api/v1/auth/login`
-- `GET /api/v1/auth/google`
-- `GET /api/v1/auth/google/callback`
-- `GET /api/v1/auth/email/verify`
+- `POST /api/v1/auth/email/complete`
 - `GET /api/v1/auth/me`
 - `POST /api/v1/auth/logout`
 
-The static site includes an account dialog for Google sign-in and email/password registration. Email confirmation is mandatory before a platform session is created. Session tokens are opaque, stored only as SHA-256 hashes in D1, and issued in secure HttpOnly cookies.
+The static site includes an account dialog for email/password registration and sign-in only. Supabase's default confirmation email is retained; after Supabase verifies the email it redirects to the configured site origin with a short-lived access token in the URL fragment. The browser forwards that token to the Worker, which verifies the confirmed identity before creating a platform session. Session tokens are opaque, stored only as SHA-256 hashes in D1, and issued in secure HttpOnly cookies.
 
-These routes intentionally fail closed until the Supabase project values and `PLATFORM_DB` binding are configured. See `AUTHENTICATION.md` for the exact Supabase email template, Google OAuth setup, Worker settings and deployment checklist. Do not send real provider API keys until those steps and preview security tests are complete.
+These routes intentionally fail closed until the Worker runtime is deployed and the Supabase project values and Worker secrets are configured. See `AUTHENTICATION.md` for the email-only setup and deployment checklist. Custom SMTP and a custom domain are deferred for initial testing; configure a verified sender before public launch. Do not send real provider API keys until the auth flow and preview security tests are complete.
