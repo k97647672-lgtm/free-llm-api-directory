@@ -45,16 +45,17 @@ class ReliabilityBenchmarkTests(unittest.TestCase):
         self.assertEqual(0, bench.fair_repeats(0, 100, 3))
 
     def test_provider_endpoint_requires_https_and_resolves_account_id(self):
-        provider = {"baseUrl": "https://api.example.test/v1", "accountIdRequired": False}
-        self.assertEqual("https://api.example.test/v1", bench.provider_base_url(provider, {}, {}))
+        provider = {"id": "groq", "baseUrl": "https://api.groq.com/openai/v1", "accountIdRequired": False}
+        self.assertEqual("https://api.groq.com/openai/v1", bench.provider_base_url(provider, {}, {}))
         with self.assertRaises(ValueError):
-            bench.provider_base_url({"baseUrl": "http://unsafe.example.test"}, {}, {})
+            bench.provider_base_url({"id": "groq", "baseUrl": "http://api.groq.com/v1"}, {}, {})
+        cloudflare = {"id": "cloudflare-workers-ai",
+                      "baseUrl": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
+                      "accountIdRequired": True}
         with self.assertRaises(ValueError):
-            bench.provider_base_url({"baseUrl": "https://api.example.test/{account_id}", "accountIdRequired": True}, {}, {})
-        resolved = bench.provider_base_url(
-            {"baseUrl": "https://api.example.test/accounts/{account_id}/v1", "accountIdRequired": True},
-            {}, {"account_id": "acct-123"})
-        self.assertEqual("https://api.example.test/accounts/acct-123/v1", resolved)
+            bench.provider_base_url(cloudflare, {}, {})
+        resolved = bench.provider_base_url(cloudflare, {}, {"account_id": "acct-123"})
+        self.assertEqual("https://api.cloudflare.com/client/v4/accounts/acct-123/ai/v1", resolved)
 
     def test_deterministic_task_evaluators(self):
         self.assertTrue(bench.evaluate_task(bench.TASKS[0], "BENCHMARK_OK"))
@@ -118,7 +119,7 @@ class ReliabilityBenchmarkTests(unittest.TestCase):
             def open(self, request, timeout):
                 return FakeResponse()
 
-        item = {"provider": {"id": "p", "name": "Provider", "baseUrl": "https://api.example.test/v1"},
+        item = {"provider": {"id": "groq", "name": "Provider", "baseUrl": "https://api.groq.com/openai/v1"},
                 "model": {"id": "m", "name": "Model", "model": "m", "apiStyle": "openai"},
                 "auth": {}}
         with patch.object(bench.urllib.request, "build_opener", return_value=FakeOpener()):
