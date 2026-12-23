@@ -1,7 +1,7 @@
 import { getSessionAccount, hasValidMutationOrigin } from "./auth.js";
 
 const MAX_BODY_BYTES = 4096;
-const ALLOWED_SCOPES = new Set(["keys:read", "keys:write"]);
+const ALLOWED_SCOPES = new Set(["keys:read", "keys:write", "inference:invoke"]);
 const encoder = new TextEncoder();
 
 function json(data, status, requestId) {
