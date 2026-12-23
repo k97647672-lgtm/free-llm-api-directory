@@ -10,10 +10,10 @@ The code does not require custom SMTP, a custom domain, a custom email template,
 
 ## Email/password flow
 
-- `POST /api/v1/auth/signup` validates the email/password and sends the signup request to Supabase with a fixed, same-origin redirect target: `/?auth=confirm`.
+- `POST /api/v1/auth/signup` validates the email/password and sends the signup request to Supabase with a fixed, same-origin redirect target: the configured app root (`/`), which is already in the Supabase redirect allowlist.
 - Supabase sends its normal **Confirm signup** email using the project's default template and default verification URL.
 - Supabase verifies the email, then redirects the browser to the allowlisted Worker origin with the short-lived Supabase session in the URL fragment.
-- The browser client reads only the signup access token from that fragment, immediately removes the fragment from browser history, and POSTs the access token to `/api/v1/auth/email/complete`.
+- The browser client detects the signup type in the returned URL fragment, reads only the access token, immediately removes the fragment from browser history, and POSTs the access token to `/api/v1/auth/email/complete`.
 - The Worker calls Supabase's authenticated user endpoint, requires a confirmed email, and creates the platform's own session cookie. The Supabase access token is not persisted in localStorage, cookies, D1, or logs.
 - `POST /api/v1/auth/login` uses Supabase's password grant and independently confirms the email before creating a platform session.
 - Passwords are sent only to Supabase over HTTPS. They are never written to D1, browser storage, logs, or the platform database.
@@ -49,7 +49,7 @@ Google OAuth endpoints are intentionally not part of this email-only implementat
 2. Keep Google sign-in disabled; no Google Cloud project or OAuth credentials are needed.
 3. Set the Site URL to the exact deployed app origin:
    `https://free-llm-api-directory.k97647672.workers.dev`
-4. Add that same origin to the Auth redirect URL allowlist. The signup redirect target is the root path with the fixed `auth=confirm` query.
+4. Add that same origin to the Auth redirect URL allowlist. The signup redirect target is the exact app root URL.
 5. Keep the default **Confirm signup** email template. Do not paste a custom template or enable custom SMTP for this initial test.
 6. Test actual email delivery and the full signup-confirmation-login-logout flow. Supabase's default email sender has low-volume/testing restrictions; configure a verified sender domain and SMTP service before inviting the public.
 7. Review the password policy, leaked-password protection and Supabase Auth rate limits.
