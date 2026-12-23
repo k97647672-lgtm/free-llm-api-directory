@@ -16,6 +16,10 @@ DOC_STATUSES = {"listed_not_reviewed", "reviewed", "stale"}
 ENDPOINT_STATUSES = {"not_tested", "passed", "failed", "stale"}
 FREE_STATUSES = {"not_tested", "verified", "not_eligible", "stale"}
 DATE_FIELDS = ("lastReviewedAt", "lastEndpointTestAt", "lastFreeAccessReviewAt")
+TEST_RESULT_FIELDS = {
+    "status", "httpStatus", "latencyMs", "errorClass", "requestCount",
+    "timeoutSeconds", "maxOutputTokens", "regionSource", "runId",
+}
 
 
 def valid_date(value: object) -> bool:
@@ -89,9 +93,29 @@ def validate(data: object, provider_data: object) -> list[str]:
         models = verification.get("testedModelIds")
         if not isinstance(models, list) or not all(isinstance(x, str) and x.strip() for x in models):
             errors.append(f"{label}.verification.testedModelIds must be an array of non-empty strings")
-        if record.get("endpointStatus") == "passed":
+        if record.get("endpointStatus") in {"passed", "failed"}:
             if not verification.get("lastEndpointTestAt") or not verification.get("protocol") or not models:
-                errors.append(f"{label}: passed endpoint requires test date, protocol and tested model IDs")
+                errors.append(f"{label}: tested endpoint requires test date, protocol and tested model IDs")
+            result = verification.get("lastEndpointTestResult")
+            if not isinstance(result, dict) or set(result) != TEST_RESULT_FIELDS:
+                errors.append(f"{label}.verification.lastEndpointTestResult must contain only the approved sanitized audit fields")
+            else:
+                if result.get("status") != record.get("endpointStatus"):
+                    errors.append(f"{label}.verification.lastEndpointTestResult.status must match endpointStatus")
+                if result.get("requestCount") != 1 or result.get("timeoutSeconds") != 15 or result.get("maxOutputTokens") != 32:
+                    errors.append(f"{label}.verification.lastEndpointTestResult must enforce one request, 15 seconds and 32 output tokens")
+                http_status = result.get("httpStatus")
+                if http_status is not None and (not isinstance(http_status, int) or not 100 <= http_status <= 599):
+                    errors.append(f"{label}.verification.lastEndpointTestResult.httpStatus is invalid")
+                latency = result.get("latencyMs")
+                if not isinstance(latency, int) or latency < 0:
+                    errors.append(f"{label}.verification.lastEndpointTestResult.latencyMs must be a non-negative integer")
+                if not isinstance(result.get("regionSource"), str) or not result.get("regionSource"):
+                    errors.append(f"{label}.verification.lastEndpointTestResult.regionSource is required")
+                if not isinstance(result.get("runId"), str) or not result.get("runId"):
+                    errors.append(f"{label}.verification.lastEndpointTestResult.runId is required")
+                if result.get("errorClass") is not None and not isinstance(result.get("errorClass"), str):
+                    errors.append(f"{label}.verification.lastEndpointTestResult.errorClass must be a string or null")
         if record.get("freeAccessStatus") == "verified":
             if not verification.get("lastFreeAccessReviewAt") or not evidence:
                 errors.append(f"{label}: verified free access requires review date and evidence URLs")
