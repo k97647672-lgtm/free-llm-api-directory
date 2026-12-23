@@ -103,7 +103,7 @@ function sanitizeReport(input) {
     if (result.taskResults !== undefined) {
       if (!result.taskResults || typeof result.taskResults !== "object" || Array.isArray(result.taskResults) ||
           Object.keys(result.taskResults).length > 50) throw new Error("Invalid task result map");
-      clean.taskResults = {};
+      clean.taskResults = Object.create(null);
       for (const [taskId, value] of Object.entries(result.taskResults)) {
         if (!validId(taskId) || !value || typeof value !== "object" || Array.isArray(value) ||
             !integerRange(value.attempts, 0, 100) || !integerRange(value.passed, 0, value.attempts) ||
