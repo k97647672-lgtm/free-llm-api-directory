@@ -63,3 +63,6 @@
 .hero{overflow:visible}
 .hero:after{pointer-events:none}
 @media(max-width:650px){.search-suggestions{max-height:280px}.search-suggestion{padding:13px 12px}}
+
+/* Directory filter recovery and live result count */
+.clear-filters{border:1px solid var(--line);background:#fff;color:var(--green);padding:9px 12px;border-radius:7px;font:600 11px 'DM Sans';cursor:pointer}.clear-filters:hover{background:var(--soft);border-color:#b8cdbd}.directory-result-count{font:10px 'DM Mono';color:var(--muted);white-space:nowrap}@media(max-width:650px){.directory-result-count{width:100%}}
