@@ -82,3 +82,20 @@ node --test gateway/*.test.mjs platform/*.test.mjs
 ```
 
 The gateway source, platform source, migrations and tests are excluded from public static assets.
+
+
+## Public account authentication (implemented, configuration required)
+
+The Worker now routes these same-origin account endpoints to the Supabase Auth adapter:
+
+- `POST /api/v1/auth/signup`
+- `POST /api/v1/auth/login`
+- `GET /api/v1/auth/google`
+- `GET /api/v1/auth/google/callback`
+- `GET /api/v1/auth/email/verify`
+- `GET /api/v1/auth/me`
+- `POST /api/v1/auth/logout`
+
+The static site includes an account dialog for Google sign-in and email/password registration. Email confirmation is mandatory before a platform session is created. Session tokens are opaque, stored only as SHA-256 hashes in D1, and issued in secure HttpOnly cookies.
+
+These routes intentionally fail closed until the Supabase project values and `PLATFORM_DB` binding are configured. See `AUTHENTICATION.md` for the exact Supabase email template, Google OAuth setup, Worker settings and deployment checklist. Do not send real provider API keys until those steps and preview security tests are complete.
