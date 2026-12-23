@@ -166,6 +166,8 @@ async function verifySignature(secret, timestamp, body, signature) {
 async function githubRequest(env, path, options = {}) {
   const response = await fetch("https://api.github.com/repos/" + env.GITHUB_REPOSITORY + path, {
     ...options,
+    redirect: "error",
+    signal: options.signal || AbortSignal.timeout(10000),
     headers: { "accept": "application/vnd.github+json", "authorization": "Bearer " + env.GITHUB_TOKEN, "x-github-api-version": "2022-11-28", "user-agent": "free-llm-probe-ingest", ...(options.headers || {}) }
   });
   return response;
