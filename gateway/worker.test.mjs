@@ -52,3 +52,33 @@ test("non-API requests pass through to static assets", async () => {
   const response = await worker.fetch(request, env);
   assert.equal(await response.text(), "site");
 });
+
+
+test("scheduled maintenance deletes expired auth rows in one D1 batch", async () => {
+  const statements = [];
+  const db = {
+    prepare(sql) {
+      return { sql, bind(...values) { this.values = values; return this; } };
+    },
+    async batch(items) {
+      statements.push(...items);
+      return items.map(() => ({ success: true }));
+    }
+  };
+  await worker.scheduled({ cron: "0 * * * *", scheduledTime: Date.parse("2026-12-23T12:00:00Z") }, {
+    PLATFORM_DB: db
+  });
+  assert.equal(statements.length, 2);
+  assert.match(statements[0].sql, /DELETE FROM sessions WHERE expires_at <= \?/);
+  assert.match(statements[1].sql, /DELETE FROM auth_rate_limits WHERE expires_at <= \?/);
+  assert.equal(statements[0].values[0], "2026-12-23T12:00:00.000Z");
+  assert.equal(statements[1].values[0], "2026-12-23T12:00:00.000Z");
+});
+
+test("scheduled maintenance ignores unrelated cron events", async () => {
+  let called = false;
+  await worker.scheduled({ cron: "15 * * * *", scheduledTime: Date.now() }, {
+    PLATFORM_DB: { batch: async () => { called = true; } }
+  });
+  assert.equal(called, false);
+});
