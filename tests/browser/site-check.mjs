@@ -49,6 +49,10 @@ try {
   const mobileLayout = await page.evaluate(() => ({
     viewportWidth: window.innerWidth,
     documentWidth: document.documentElement.scrollWidth,
+    overflowingElements: [...document.querySelectorAll("body *")].map(element => {
+      const rect = element.getBoundingClientRect();
+      return { tag: element.tagName, id: element.id, className: typeof element.className === "string" ? element.className : "", left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) };
+    }).filter(item => item.width > 0 && (item.right > window.innerWidth + 1 || item.left < -1)).sort((a, b) => b.right - a.right).slice(0, 12),
     accountButtonVisible: (() => {
       const element = document.querySelector("#accountButton");
       return !!element && element.getBoundingClientRect().width > 0;
@@ -58,6 +62,7 @@ try {
       return !!element && getComputedStyle(element).display !== "none";
     })()
   }));
+  console.log("Mobile layout diagnostics:", JSON.stringify(mobileLayout, null, 2));
   assert.ok(mobileLayout.accountButtonVisible, "Sign-in entry point is not visible on mobile");
   assert.ok(mobileLayout.menuVisible, "Mobile navigation control is not visible");
   assert.ok(
