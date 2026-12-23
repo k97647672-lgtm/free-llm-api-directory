@@ -48,6 +48,8 @@ jobs:
           ENDPOINT_TEST_MODEL_ID: ${{ inputs.model_id }}
           PROVIDER_TEST_CREDENTIALS: ${{ secrets.PROVIDER_TEST_CREDENTIALS }}
         run: python scripts/test_provider_endpoint.py
+      - name: Validate sanitized verification result
+        run: python scripts/validate_provider_verification.py
       - name: Open review PR for sanitized verification result
         env:
           GH_TOKEN: ${{ github.token }}
