@@ -84,10 +84,10 @@ class ProviderEndpointTesterTests(unittest.TestCase):
         provider, model = resolve_model(CATALOGUE, "alpha", "alpha-model")
         ALLOWED_HOSTS["alpha"] = {"api.example.com"}
         try:
-            provider["baseUrl"] = "http://api.example.com/v1"
+            model["baseUrl"] = "http://api.example.com/v1"
             with self.assertRaises(ValueError):
                 build_request(provider, model, {"api_key": "secret-value"})
-            provider["baseUrl"] = "https://attacker.example/v1"
+            model["baseUrl"] = "https://attacker.example/v1"
             with self.assertRaises(ValueError):
                 build_request(provider, model, {"api_key": "secret-value"})
         finally:
