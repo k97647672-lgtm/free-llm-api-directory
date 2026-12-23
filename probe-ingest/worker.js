@@ -20,30 +20,131 @@ function validId(value) {
 function validCatalogueId(value) {
   return typeof value === "string" && value.length > 0 && value.length <= 256 && !/[\u0000-\u001f\u007f]/.test(value);
 }
+function safeText(value, maxLength = 256) {
+  return typeof value === "string" && value.length > 0 && value.length <= maxLength &&
+    !/[\u0000-\u001f\u007f]/.test(value);
+}
+function validTimestamp(value) {
+  return safeText(value, 40) && /(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value));
+}
+function finiteRange(value, min, max) {
+  return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
+}
+function integerRange(value, min, max) {
+  return Number.isSafeInteger(value) && value >= min && value <= max;
+}
 function sanitizeReport(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Report must be a JSON object");
-  if (input.schemaVersion !== 2 || typeof input.runId !== "string" || !validId(input.runId)) throw new Error("Unsupported report schema or invalid run ID");
+  if (input.schemaVersion !== 2 || !validId(input.runId) ||
+      input.runMode !== "authenticated_synthetic_canary" || !validTimestamp(input.generatedAt)) {
+    throw new Error("Unsupported report schema or invalid run metadata");
+  }
   const method = input.method || {};
   const probe = method.probe || {};
-  if (!Number.isInteger(method.suiteVersion) || method.suiteVersion < 1) throw new Error("Missing benchmark suite version");
-  if (!validId(probe.id) || !validId(probe.region) || probe.regionSource !== "operator_declared_unverified") throw new Error("Invalid probe identity or region provenance");
-  if (!Array.isArray(input.results) || input.results.length < 1 || input.results.length > MAX_RESULTS) throw new Error("Invalid result count");
-  const results = input.results.map((result) => {
-    if (!result || typeof result !== "object" || !validCatalogueId(result.providerId) || !validCatalogueId(result.modelId)) throw new Error("Invalid provider/model result identity");
-    if (typeof result.score !== "number" || !Number.isFinite(result.score) || result.score < 0 || result.score > 100) throw new Error("Invalid reliability score");
-    const clean = pick(result, SAFE_RESULT);
-    if (clean.taskResults && typeof clean.taskResults === "object") {
-      clean.taskResults = Object.fromEntries(Object.entries(clean.taskResults).map(([id, value]) => [id, pick(value, ["attempts", "passed", "passPct"])]));
+  if (!Number.isSafeInteger(method.suiteVersion) || method.suiteVersion < 1) throw new Error("Missing benchmark suite version");
+  if (!validId(probe.id) || !validId(probe.region) || probe.regionSource !== "operator_declared_unverified") {
+    throw new Error("Invalid probe identity or region provenance");
+  }
+  if (!Array.isArray(method.taskIds) || method.taskIds.length < 1 || method.taskIds.length > 50 ||
+      !method.taskIds.every(validId)) throw new Error("Invalid benchmark task list");
+  if (!method.scoreWeights || typeof method.scoreWeights !== "object" || Array.isArray(method.scoreWeights)) {
+    throw new Error("Invalid score weights");
+  }
+  const weightKeys = ["availability", "latency", "stability", "protocolIntegrity", "taskQuality"];
+  const weights = pick(method.scoreWeights, weightKeys);
+  if (Object.keys(weights).length !== weightKeys.length ||
+      !Object.values(weights).every(value => finiteRange(value, 0, 100)) ||
+      Math.abs(Object.values(weights).reduce((sum, value) => sum + value, 0) - 100) > 0.001) {
+    throw new Error("Invalid score weights");
+  }
+  if (!finiteRange(method.latencyReferenceMs, 1, 600000) ||
+      !finiteRange(method.timeoutSeconds, 1, 60) ||
+      !integerRange(method.repeatsPerTask, 1, 10) ||
+      !integerRange(method.maxCalls, 1, 300)) throw new Error("Invalid benchmark limits");
+
+  if (!Array.isArray(input.results) || input.results.length < 1 || input.results.length > MAX_RESULTS) {
+    throw new Error("Invalid result count");
+  }
+  const seenModels = new Set();
+  const results = input.results.map(result => {
+    if (!result || typeof result !== "object" || Array.isArray(result) ||
+        !validCatalogueId(result.providerId) || !validCatalogueId(result.modelId)) {
+      throw new Error("Invalid provider/model result identity");
     }
-    if (clean.scoreBreakdown && typeof clean.scoreBreakdown === "object") clean.scoreBreakdown = pick(clean.scoreBreakdown, ["availability", "latency", "stability", "protocolIntegrity", "taskQuality"]);
-    if (Array.isArray(clean.errorClasses)) clean.errorClasses = clean.errorClasses.filter((item) => typeof item === "string").slice(0, 30);
+    const identity = result.providerId + "|" + result.modelId;
+    if (seenModels.has(identity)) throw new Error("Duplicate provider/model result");
+    seenModels.add(identity);
+    if (!finiteRange(result.score, 0, 100) ||
+        !integerRange(result.sampleCount, 0, 10000) ||
+        !integerRange(result.successCount, 0, result.sampleCount)) {
+      throw new Error("Invalid model score or sample counts");
+    }
+    for (const field of ["availabilityPct", "protocolIntegrityPct", "taskPassPct"]) {
+      if (result[field] !== undefined && !finiteRange(result[field], 0, 100)) throw new Error("Invalid percentage metric");
+    }
+    for (const field of ["medianLatencyMs", "p95LatencyMs"]) {
+      if (result[field] !== undefined && result[field] !== null && !finiteRange(result[field], 0, 600000)) {
+        throw new Error("Invalid latency metric");
+      }
+    }
+    if (result.confidence !== undefined && !["low", "moderate", "higher"].includes(result.confidence)) {
+      throw new Error("Invalid confidence value");
+    }
+    for (const field of ["providerName", "modelName", "model", "accessType"]) {
+      if (result[field] !== undefined && !safeText(result[field], 256)) throw new Error("Invalid model metadata");
+    }
+    if (result.lastTestedAt !== undefined && !validTimestamp(result.lastTestedAt)) throw new Error("Invalid result timestamp");
+    const clean = pick(result, SAFE_RESULT);
+    if (result.taskResults !== undefined) {
+      if (!result.taskResults || typeof result.taskResults !== "object" || Array.isArray(result.taskResults) ||
+          Object.keys(result.taskResults).length > 50) throw new Error("Invalid task result map");
+      clean.taskResults = {};
+      for (const [taskId, value] of Object.entries(result.taskResults)) {
+        if (!validId(taskId) || !value || typeof value !== "object" || Array.isArray(value) ||
+            !integerRange(value.attempts, 0, 100) || !integerRange(value.passed, 0, value.attempts) ||
+            !finiteRange(value.passPct, 0, 100)) throw new Error("Invalid task result");
+        clean.taskResults[taskId] = pick(value, ["attempts", "passed", "passPct"]);
+      }
+    }
+    if (result.scoreBreakdown !== undefined) {
+      if (!result.scoreBreakdown || typeof result.scoreBreakdown !== "object" || Array.isArray(result.scoreBreakdown)) {
+        throw new Error("Invalid score breakdown");
+      }
+      const breakdownKeys = ["availability", "latency", "stability", "protocolIntegrity", "taskQuality"];
+      const breakdown = pick(result.scoreBreakdown, breakdownKeys);
+      if (Object.keys(breakdown).length !== breakdownKeys.length ||
+          !Object.values(breakdown).every(value => finiteRange(value, 0, 100))) {
+        throw new Error("Invalid score breakdown");
+      }
+      clean.scoreBreakdown = breakdown;
+    }
+    if (result.errorClasses !== undefined) {
+      if (!Array.isArray(result.errorClasses) || result.errorClasses.length > 30 ||
+          !result.errorClasses.every(item => typeof item === "string" && /^[a-z0-9_-]{1,64}$/.test(item))) {
+        throw new Error("Invalid error classifications");
+      }
+      clean.errorClasses = [...new Set(result.errorClasses)];
+    }
     return clean;
   });
+  const summary = input.summary || {};
+  if (!integerRange(summary.callsMade, 0, 300) ||
+      !integerRange(summary.testedModels, 1, MAX_RESULTS) ||
+      !integerRange(summary.successfulModels, 0, summary.testedModels) ||
+      !integerRange(summary.failedModels, 0, summary.testedModels) ||
+      summary.successfulModels + summary.failedModels !== summary.testedModels ||
+      summary.testedModels !== results.length || summary.callsMade > method.maxCalls) {
+    throw new Error("Invalid report summary");
+  }
   const clean = pick(input, SAFE_TOP);
+  clean.runMode = "authenticated_synthetic_canary";
   clean.method = pick(method, SAFE_METHOD);
   clean.method.probe = { id: probe.id, region: probe.region, regionSource: "operator_declared_unverified" };
-  clean.summary = pick(input.summary || {}, SAFE_SUMMARY);
+  clean.method.scoreWeights = weights;
+  clean.method.note = "Canary evidence only. This task suite is not a comprehensive model-quality evaluation.";
+  clean.summary = pick(summary, SAFE_SUMMARY);
   clean.results = results;
+  clean.notice = "Synthetic canary evidence only. API quotas may be consumed; results do not establish free access, quota or geographic verification. No prompts, response text or credentials are stored.";
   return { report: clean, probeId: probe.id, runId: input.runId };
 }
 function toBase64(text) {
