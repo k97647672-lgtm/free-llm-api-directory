@@ -233,3 +233,11 @@ test("signup refuses an identity project that auto-confirms email addresses", as
   assert.equal(response.status, 503);
   assert.equal((await response.json()).error.code, "email_confirmation_required");
 });
+
+test("auth configuration requires a sufficiently strong rate-limit HMAC secret", async () => {
+  const response = await call("/api/v1/auth/google", request("/api/v1/auth/google"), env({
+    AUTH_RATE_LIMIT_SECRET: "too-short"
+  }));
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error.code, "authentication_unavailable");
+});
