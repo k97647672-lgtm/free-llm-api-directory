@@ -6,6 +6,7 @@ on:
       - "gateway/**"
       - "platform/**"
       - "migrations/**"
+      - "wrangler.jsonc"
       - ".github/workflows/gateway-tests.yml"
   push:
     branches: [main]
