@@ -267,9 +267,32 @@ async function handleLogout(request, cfg, requestId) {
   }
   return json({ ok: true }, 200, requestId, { "set-cookie": clearCookie(SESSION_COOKIE) });
 }
-export async function getAuthenticatedAccount(request, env) {
+async function bearerAccount(request, cfg, requiredScope) {
+  const authorization = request.headers.get("authorization") || "";
+  const match = authorization.match(/^Bearer (llm_[A-Za-z0-9_-]{40,64})$/);
+  if (!match || !requiredScope) return null;
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(match[1]));
+  const tokenHash = new Uint8Array(digest);
+  const row = await cfg.db.prepare(
+    "SELECT t.id AS token_id, t.scopes_json, a.id, a.email, a.email_verified_at FROM api_tokens t JOIN accounts a ON a.id = t.account_id WHERE t.token_hash = ? AND t.revoked_at IS NULL LIMIT 1"
+  ).bind(tokenHash).first();
+  if (!row?.id || !row.email_verified_at) return null;
+  let scopes;
+  try { scopes = JSON.parse(row.scopes_json); } catch { return null; }
+  if (!Array.isArray(scopes) || !scopes.includes(requiredScope)) return null;
+  await cfg.db.prepare("UPDATE api_tokens SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL")
+    .bind(nowIso(), row.token_id).run();
+  return { id: row.id, email: row.email, emailVerified: true, authMethod: "api_token", tokenId: row.token_id };
+}
+export async function getSessionAccount(request, env) {
   const cfg = config(env);
   return requireSession(request, cfg);
+}
+export async function getAuthenticatedAccount(request, env, requiredScope) {
+  const cfg = config(env);
+  const session = await requireSession(request, cfg);
+  if (session) return { ...session, authMethod: "session" };
+  return bearerAccount(request, cfg, requiredScope);
 }
 export function hasValidMutationOrigin(request, env) {
   try {
