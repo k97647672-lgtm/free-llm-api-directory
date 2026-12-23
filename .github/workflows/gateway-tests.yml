@@ -1,4 +1,4 @@
-name: Gateway and platform tests
+name: Gateway, platform and probe-ingest tests
 
 on:
   pull_request:
@@ -7,6 +7,9 @@ on:
       - "platform/**"
       - "migrations/**"
       - "wrangler.jsonc"
+      - "probe-ingest/**"
+      - "scripts/run_probe.py"
+      - "tests/test_run_probe.py"
       - ".github/workflows/gateway-tests.yml"
   push:
     branches: [main]
@@ -14,6 +17,9 @@ on:
       - "gateway/**"
       - "platform/**"
       - "migrations/**"
+      - "probe-ingest/**"
+      - "scripts/run_probe.py"
+      - "tests/test_run_probe.py"
       - ".github/workflows/gateway-tests.yml"
 
 permissions:
@@ -32,6 +38,6 @@ jobs:
       - name: Check browser auth client syntax
         run: node --check auth-ui.js
       - name: Run gateway and platform tests
-        run: node --test gateway/*.test.mjs platform/*.test.mjs
+        run: node --test gateway/*.test.mjs platform/*.test.mjs probe-ingest/*.test.mjs
       - name: Validate D1 migration schema and ownership constraints
         run: python3 scripts/test-platform-migration.py
