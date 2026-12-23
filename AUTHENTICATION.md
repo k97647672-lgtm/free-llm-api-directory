@@ -66,10 +66,11 @@ The Wrangler configuration binds the existing D1 database as `PLATFORM_DB`. The 
 - `AUTH_RATE_LIMIT_SECRET`: a cryptographically random secret of at least 32 characters, configured as a Worker secret. Do not commit or share it.
 - `PROVIDER_KEY_ENCRYPTION_KEYS`: a JSON keyring mapping integer versions to independent base64-encoded 32-byte random KEKs. Configure it as a Worker secret; retain old versions during rotation.
 - `PROVIDER_KEY_ACTIVE_VERSION`: the positive integer version used for new provider credentials and as the target for scheduled rotation.
+- `INFERENCE_ENABLED`: leave unset or set to `false` until migration `0002` and the preview inference tests are complete. Only then may a preview explicitly set it to `true`.
 
 No service-role/secret key, Google OAuth secret, callback URL, custom SMTP credential, or custom domain is required for this flow. Configure production and preview values separately.
 
-The D1 migration `migrations/0001_platform_identity_and_provider_keys.sql` creates the account, session, auth-flow, rate-limit, API-token and provider-key tables. It has already been applied and verified in the existing database; do not reapply it to that database.
+The D1 migration `migrations/0001_platform_identity_and_provider_keys.sql` creates the account, session, auth-flow, rate-limit, API-token and provider-key tables. It has already been applied and verified in the existing database; do not reapply it to that database. The additive `migrations/0002_usage_events.sql` creates the redacted inference usage ledger; apply it once to the existing D1 database before enabling the inference route.
 
 ## Authorization and provider keys
 
@@ -98,6 +99,15 @@ The key vault requires both `PROVIDER_KEY_ENCRYPTION_KEYS` and `PROVIDER_KEY_ACT
 
 The hourly Worker Cron Trigger rotates at most 20 credential envelopes per run to the active key version. During rotation, keep old key versions in the secret map. Remove an old key only after confirming that no D1 `provider_keys` row references that version and validating the new ciphertext. Missing old key material causes rotation to fail closed.
 
-Platform API tokens are managed through `/api/v1/tokens` using a browser session. The token is shown once; only its SHA-256 digest is stored in D1. Current scopes are limited to `keys:read` and `keys:write`; tokens cannot manage other tokens and no inference scope is issued. Browser cookie mutations require the exact app Origin; bearer-token operations use explicit scopes.
+Platform API tokens are managed through `/api/v1/tokens` using a browser session. The token is shown once; only its SHA-256 digest is stored in D1. Current scopes are `keys:read`, `keys:write` and `inference:invoke`; tokens cannot manage other tokens. Inference remains disabled by default and requires an explicit Worker feature flag after the usage migration and preview tests. Browser cookie mutations require the exact app Origin; bearer-token operations use explicit scopes.
 
 These endpoints are code-complete but still require preview integration testing and Cloudflare runtime-secret configuration before accepting real production credentials. Provider access verification, inference routing and failover remain disabled.
+
+
+## Optional inference gateway
+
+The non-streaming `POST /api/v1/chat/completions` route is implemented but remains disabled unless `INFERENCE_ENABLED=true` is explicitly configured. It requires a session or an API token with `inference:invoke`, an owned provider key, an exact reviewed catalogue model, and `acknowledgeCharges: true`.
+
+The route sends one bounded request to the selected provider. It does not stream, retry, fail over, choose a paid alternative or accept arbitrary upstream URLs. Per-account and per-token rate limits apply. The usage ledger stores identifiers, normalized outcome, latency and upstream-reported token counts only; it never stores prompts, completions or credentials. If usage persistence fails after the provider has returned a successful completion, the response is still returned with `x-usage-recorded: false` so clients are not encouraged to repeat a potentially billable request.
+
+Do not set `INFERENCE_ENABLED=true` in production until migration 0002 is applied, keyring secrets are configured, and preview tests have exercised successful calls, provider errors, rate limits, owner isolation and usage persistence.
