@@ -11,6 +11,8 @@
 /.assetsignore
 /wrangler.jsonc
 /gateway/
+/platform/
+/migrations/
 /probe-ingest/
 /benchmarks/probes/README.md
 
