@@ -321,7 +321,8 @@ export async function handleAuthRequest(request, env, url, requestId) {
     if (path === "/api/v1/auth/google/callback" && request.method === "GET") return await handleGoogleCallback(request, cfg, requestId);
     if (path === "/api/v1/auth/email/verify" && request.method === "GET") return await handleEmailVerify(request, cfg, requestId);
     return json({ error: { code: "not_found", message: "Authentication route not found." } }, 404, requestId);
-  } catch {
+  } catch (error) {
+    if (env.AUTH_TEST_DEBUG === true) console.error("Authentication test diagnostic:", error?.name || "Error", error?.message || "unknown");
     return json({ error: { code: "authentication_unavailable", message: "Authentication could not be completed. Please try again." } }, 503, requestId);
   }
 }
