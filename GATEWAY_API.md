@@ -27,13 +27,14 @@ Returns a flattened view of catalogue models. Each model includes `providerId` a
 
 ## Phase 2 — Key-vault foundation (not yet enabled over HTTP)
 
-This phase adds the data and cryptographic foundations only. It deliberately does **not** expose key CRUD routes or accept credentials from browsers until an authentication provider and owner-authorization contract are selected and implemented.
+This phase adds the data and cryptographic foundations only. Public self-service registration is the approved product direction, but this PR deliberately does **not** expose key CRUD routes or accept credentials from browsers until an OIDC identity provider, secure sessions, CSRF protection and owner authorization are implemented and tested.
 
 ### D1 schema
 
 Migration `migrations/0001_platform_identity_and_provider_keys.sql` defines:
 
 - `accounts`: stable internal account IDs mapped to an external authentication issuer and subject.
+- `sessions`: revocable browser sessions with token hashes only.
 - `api_tokens`: token hashes only; no plaintext platform bearer tokens.
 - `provider_keys`: owner-scoped encrypted envelopes, provider IDs and labels.
 
