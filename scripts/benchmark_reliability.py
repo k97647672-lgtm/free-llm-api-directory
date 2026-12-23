@@ -121,15 +121,36 @@ def eligible_models(catalogue: dict[str, Any], credentials: dict[str, dict[str, 
 
 
 def provider_base_url(provider: dict[str, Any], model: dict[str, Any], auth: dict[str, str]) -> str:
-    base = str(model.get("baseUrl") or provider.get("baseUrl") or "").rstrip("/")
+    """Resolve a catalogue endpoint without allowing credentials to leave its provider host."""
+    provider_base = str(provider.get("baseUrl") or "").rstrip("/")
+    model_base = str(model.get("baseUrl") or provider_base).rstrip("/")
+    if not provider_base:
+        raise ValueError("provider must declare a trusted baseUrl")
+    trusted = urlparse(provider_base)
+    parsed = urlparse(model_base)
+    if (trusted.scheme != "https" or not trusted.hostname or trusted.username or trusted.password
+            or trusted.port not in (None, 443) or trusted.query or trusted.fragment):
+        raise ValueError("provider baseUrl must be a trusted HTTPS origin")
+    allowed_hosts = {trusted.hostname.lower()}
+    declared_hosts = provider.get("allowedEndpointHosts", [])
+    if not isinstance(declared_hosts, list):
+        raise ValueError("allowedEndpointHosts must be an array")
+    for host in declared_hosts:
+        if not isinstance(host, str) or not host or "/" in host or ":" in host or "@" in host:
+            raise ValueError("invalid allowed endpoint hostname")
+        allowed_hosts.add(host.rstrip(".").lower())
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+            or parsed.port not in (None, 443) or parsed.query or parsed.fragment
+            or parsed.hostname.rstrip(".").lower() not in allowed_hosts
+            or "." not in parsed.hostname or parsed.hostname.lower() in {"localhost", "localhost.localdomain"}):
+        raise ValueError("model endpoint host is not approved for this provider")
     if provider.get("accountIdRequired"):
         if not auth.get("account_id"):
             raise ValueError("missing account identifier")
-        base = base.replace("{account_id}", quote(auth["account_id"], safe=""))
-    parsed = urlparse(base)
-    if parsed.scheme != "https" or not parsed.hostname or "{account_id}" in base:
-        raise ValueError("provider endpoint must be a complete HTTPS URL")
-    return base
+        model_base = model_base.replace("{account_id}", quote(auth["account_id"], safe=""))
+    if "{account_id}" in model_base:
+        raise ValueError("provider endpoint contains an unresolved account identifier")
+    return model_base
 
 
 class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
