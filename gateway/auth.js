@@ -125,7 +125,9 @@ async function userFromAccessToken(cfg, accessToken) {
   return verifiedUser(body);
 }
 async function createLocalSession(cfg, issuer, user) {
-  const principal = verifiedUser(user);
+  const principal = user && typeof user.id === "string" && validEmail(user.email) &&
+    typeof user.verifiedAt === "string" && user.verifiedAt.length > 0
+    ? user : verifiedUser(user);
   if (!principal) throw new Error("Verified identity required");
   const accountId = crypto.randomUUID();
   await cfg.db.prepare(
