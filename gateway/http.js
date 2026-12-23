@@ -1,5 +1,3 @@
-const encoder = new TextEncoder();
-
 export async function readBoundedJson(request, maxBytes) {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) return null;
   const contentType = (request.headers.get("content-type") || "")
