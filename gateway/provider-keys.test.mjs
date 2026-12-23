@@ -128,3 +128,18 @@ test("deletes only a key owned by the authenticated account", async () => {
   assert.equal(response.status, 200);
   assert.deepEqual(state.deletes[0], ["11111111-1111-4111-8111-111111111111", "account-1"]);
 });
+
+
+test("updates a provider key only when the record belongs to the caller", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const state = database({ keyRows: [{ id, account_id: "account-1", provider_id: "sample-provider", label: "Old" }] });
+  const response = await call("/api/v1/keys/" + id, {
+    method: "PUT", body: { label: "Updated", apiKey: "replacement-secret" }
+  }, state);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.key.label, "Updated");
+  assert.equal(state.updates.length, 1);
+  assert.equal(state.updates[0][8], id);
+  assert.equal(state.updates[0][9], "account-1");
+});
