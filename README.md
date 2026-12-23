@@ -223,3 +223,16 @@ Probe health monitoring discovers every previously observed probe ID from report
 ### Independent probe operations
 
 The separate ingestion Worker is deployed only through its own manually approved workflow and never changes the public site's Wrangler configuration. Per-probe HMAC keys authenticate each agent independently. Reports are stored create-only on the dedicated `probe-reports` branch, and the aggregation workflow commits only aggregate/health JSON to the selected review branch. The health monitor discovers observed probes dynamically and flags stale agents after 36 hours by default. It cannot detect a probe that has never checked in. See `probe-ingest/README.md` for deployment, secrets, host setup, and optional systemd scheduling.
+
+
+## Separate discovered model catalogue
+
+The daily discovery workflow builds `discovered-models.json` from the latest OpenRouter public model snapshot. This catalogue is searchable on the site but is intentionally separate from `providers.json`, the reviewed directory of provider access options.
+
+- It includes the model ID, display name, publisher namespace, published context length, input/output modalities, and prompt/completion token prices when present in the source snapshot.
+- Pricing is shown in USD per million tokens, derived from the source's per-token values. Missing or invalid prices remain unknown.
+- A zero prompt and completion price is labeled a **zero-price candidate**, not verified free access. Request caps, account requirements, tool charges, routing availability, and other terms still need review.
+- Every discovered entry remains classified as unverified and links to the public router catalogue. The build never writes to `providers.json` or changes the verified access classifications.
+- The catalogue builder refuses to replace the output with an empty model list and writes atomically, so a failed or malformed source cannot silently erase the last good snapshot.
+
+The current source is OpenRouter's public model catalogue. Additional provider-specific sources can be added later only when their access, pricing, and update semantics can be represented accurately; registry-only and open-weight listings must not be mistaken for hosted API access.
