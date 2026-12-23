@@ -160,6 +160,13 @@ async function setSession(requestId, cfg, session, clearOAuthCookie = false) {
   if (clearOAuthCookie) response.headers.append("set-cookie", clearCookie(OAUTH_COOKIE));
   return response;
 }
+function redirectWithSession(cfg, session, clearOAuthCookie = false) {
+  const response = redirect(cfg.appOrigin + "/?auth=google", {
+    "set-cookie": cookie(SESSION_COOKIE, session.rawToken, SESSION_SECONDS)
+  });
+  if (clearOAuthCookie) response.headers.append("set-cookie", clearCookie(OAUTH_COOKIE));
+  return response;
+}
 async function requireSession(request, cfg) {
   const rawToken = getCookie(request, SESSION_COOKIE);
   if (!rawToken || !/^[A-Za-z0-9_-]{40,64}$/.test(rawToken)) return null;
@@ -269,7 +276,7 @@ async function handleGoogleCallback(request, cfg, requestId) {
   const user = await userFromAccessToken(cfg, token.access_token);
   if (!user) return json({ error: { code: "verified_identity_required" } }, 403, requestId, { "set-cookie": clearFlowCookie });
   const session = await createLocalSession(cfg, cfg.supabase + "/auth/v1", user);
-  return setSession(requestId, cfg, session, true);
+  return redirectWithSession(cfg, session, true);
 }
 async function handleEmailVerify(request, cfg, requestId) {
   if (!await enforceRateLimit(request, cfg, "email-verify", 10)) return json({ error: { code: "try_later" } }, 429, requestId);
