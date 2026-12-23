@@ -127,28 +127,34 @@ async function createLocalSession(cfg, issuer, user) {
     typeof user.verifiedAt === "string" && user.verifiedAt.length > 0
     ? user : verifiedUser(user);
   if (!principal) throw new Error("Verified identity required");
-  const accountId = crypto.randomUUID();
-  await cfg.db.prepare(
-    `INSERT INTO accounts (id, auth_issuer, auth_subject, email, email_verified_at)
-     VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(auth_issuer, auth_subject) DO UPDATE SET
-       email = excluded.email,
-       email_verified_at = excluded.email_verified_at,
-       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
-  ).bind(accountId, issuer, principal.id, principal.email, principal.verifiedAt).run();
+  const rawToken = randomToken(32);
+  const tokenHash = await sha256(rawToken);
+  const sessionId = crypto.randomUUID();
+  const expiresAt = plusSeconds(SESSION_SECONDS);
+
+  // D1 batch is transactional: the account upsert and session insert either
+  // both commit or both roll back. The SELECT in the INSERT uses the canonical
+  // account id even when the unique identity already existed.
+  await cfg.db.batch([
+    cfg.db.prepare(
+      `INSERT INTO accounts (id, auth_issuer, auth_subject, email, email_verified_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(auth_issuer, auth_subject) DO UPDATE SET
+         email = excluded.email,
+         email_verified_at = excluded.email_verified_at,
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
+    ).bind(crypto.randomUUID(), issuer, principal.id, principal.email, principal.verifiedAt),
+    cfg.db.prepare(
+      `INSERT INTO sessions (id, account_id, session_token_hash, expires_at)
+       SELECT ?, id, ?, ? FROM accounts
+       WHERE auth_issuer = ? AND auth_subject = ?`
+    ).bind(sessionId, tokenHash, expiresAt, issuer, principal.id)
+  ]);
 
   const account = await cfg.db.prepare(
     "SELECT id, email, email_verified_at FROM accounts WHERE auth_issuer = ? AND auth_subject = ? LIMIT 1"
   ).bind(issuer, principal.id).first();
-  if (!account?.id) throw new Error("Account creation failed");
-
-  await cfg.db.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(nowIso()).run();
-  const rawToken = randomToken(32);
-  const tokenHash = await sha256(rawToken);
-  const sessionId = crypto.randomUUID();
-  await cfg.db.prepare(
-    "INSERT INTO sessions (id, account_id, session_token_hash, expires_at) VALUES (?, ?, ?, ?)"
-  ).bind(sessionId, account.id, tokenHash, plusSeconds(SESSION_SECONDS)).run();
+  if (!account?.id || !account.email_verified_at) throw new Error("Account creation failed");
   return { rawToken, account: { id: account.id, email: account.email, emailVerified: true } };
 }
 async function setSession(requestId, cfg, session) {
@@ -190,7 +196,6 @@ async function enforceRateLimit(request, cfg, action, limit) {
        expires_at = CASE WHEN auth_rate_limits.expires_at <= ? THEN excluded.expires_at ELSE auth_rate_limits.expires_at END
      RETURNING request_count`
   ).bind(keyHash, expires, now, now).first();
-  await cfg.db.prepare("DELETE FROM auth_rate_limits WHERE expires_at <= ?").bind(now).run();
   return Number.isSafeInteger(row?.request_count) && row.request_count <= limit;
 }
 async function handleSignup(request, env, cfg, requestId) {
@@ -208,8 +213,15 @@ async function handleSignup(request, env, cfg, requestId) {
     });
   if (response.status === 429) return json({ error: { code: "try_later", message: "Please wait before trying again." } }, 429, requestId);
   if (response.status >= 500) return json({ error: { code: "identity_unavailable", message: "Registration is temporarily unavailable." } }, 503, requestId);
-  if (response.ok && (typeof signupResult?.access_token === "string" || typeof signupResult?.session?.access_token === "string")) {
-    return json({ error: { code: "email_confirmation_required", message: "Email confirmation is not enabled for this identity project. Registration is temporarily unavailable." } }, 503, requestId);
+  if (response.ok) {
+    const signupToken = typeof signupResult?.access_token === "string" ? signupResult.access_token
+      : typeof signupResult?.session?.access_token === "string" ? signupResult.session.access_token : null;
+    if (signupToken) {
+      const user = await userFromAccessToken(cfg, signupToken);
+      if (!user) return json({ error: { code: "email_not_verified", message: "Confirm your email before signing in." } }, 403, requestId);
+      const session = await createLocalSession(cfg, cfg.supabase + "/auth/v1", user);
+      return setSession(requestId, cfg, session);
+    }
   }
   if (response.status >= 400) return json({ error: { code: "invalid_signup", message: "The registration details could not be accepted." } }, 400, requestId);
   return json({ ok: true, message: "If registration can proceed, a verification email will be sent. Open the link in that email to verify your address before signing in." }, 202, requestId);
