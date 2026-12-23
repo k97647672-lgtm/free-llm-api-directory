@@ -86,7 +86,7 @@ A selected model is not proof that a provider key can call it. Provider-specific
 - Configure the Worker secrets/variables without exposing them in chat or source control.
 - Test confirmation email delivery and the full auth lifecycle in a non-production preview.
 - Add Cloudflare edge rate limits and verify abuse controls.
-- Complete keyring rotation, owner-scoped provider-key CRUD and provider-specific access checks before accepting real provider credentials.
+- Configure the versioned keyring secrets and verify owner-scoped provider-key CRUD, provider checks and scheduled rotation in a Cloudflare preview before production credential storage.
 
 Do not enter real provider API keys into the site until the Worker, database binding, identity service and preview security tests are all verified.
 
@@ -101,7 +101,7 @@ The hourly Worker Cron Trigger rotates at most 20 credential envelopes per run t
 
 Platform API tokens are managed through `/api/v1/tokens` using a browser session. The token is shown once; only its SHA-256 digest is stored in D1. Current scopes are `keys:read`, `keys:write` and `inference:invoke`; tokens cannot manage other tokens. Inference remains disabled by default and requires an explicit Worker feature flag after the usage migration and preview tests. Browser cookie mutations require the exact app Origin; bearer-token operations use explicit scopes.
 
-These endpoints are code-complete but still require preview integration testing and Cloudflare runtime-secret configuration before accepting real production credentials. Provider access verification, inference routing and failover remain disabled.
+The provider-key and API-token endpoints are code-complete but still require preview integration testing and Cloudflare runtime-secret configuration before accepting real production credentials. The explicit provider-check and single-model inference routes are implemented; inference remains disabled until migration 0002 and preview tests are complete. Automatic routing and failover remain unimplemented.
 
 
 ## Optional inference gateway
