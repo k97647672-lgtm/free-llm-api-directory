@@ -1,14 +1,18 @@
-name: Gateway tests
+name: Gateway and platform tests
 
 on:
   pull_request:
     paths:
       - "gateway/**"
+      - "platform/**"
+      - "migrations/**"
       - ".github/workflows/gateway-tests.yml"
   push:
     branches: [main]
     paths:
       - "gateway/**"
+      - "platform/**"
+      - "migrations/**"
       - ".github/workflows/gateway-tests.yml"
 
 permissions:
@@ -24,5 +28,5 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Run gateway tests
-        run: node --test gateway/*.test.mjs
+      - name: Run gateway and platform tests
+        run: node --test gateway/*.test.mjs platform/*.test.mjs
