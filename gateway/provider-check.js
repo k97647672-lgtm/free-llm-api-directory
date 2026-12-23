@@ -180,6 +180,7 @@ async function runCheck(request, env, requestId, keyId, account) {
       signal: AbortSignal.timeout(10000)
     });
     if (response.status < 200 || response.status >= 300) {
+      try { await response.body?.cancel(); } catch {}
       return json({ ok: false, status: "upstream_rejected", httpStatus: response.status }, 502, requestId);
     }
     raw = await readLimitedBody(response.body);
