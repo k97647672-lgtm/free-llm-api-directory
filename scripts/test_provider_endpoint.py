@@ -65,9 +65,22 @@ def build_request(provider: dict, model: dict, credential: dict) -> Request:
     base_url = model.get("baseUrl") or provider.get("baseUrl")
     if not isinstance(base_url, str) or not base_url.startswith("https://"):
         raise ValueError("Provider endpoint must use HTTPS.")
-    host = urlparse(base_url).hostname
-    if host not in ALLOWED_HOSTS.get(provider_id, set()):
-        raise ValueError("Provider endpoint host is not on the tester allowlist.")
+    parsed = urlparse(base_url)
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Provider endpoint URL has an invalid port.") from exc
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or port not in (None, 443)
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or parsed.hostname not in ALLOWED_HOSTS.get(provider_id, set())
+    ):
+        raise ValueError("Provider endpoint must use HTTPS port 443 on the tester allowlist.")
 
     if "{account_id}" in base_url:
         account_id = credential.get("account_id")
