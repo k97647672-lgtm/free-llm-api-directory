@@ -205,11 +205,15 @@ async function handleSignup(request, env, cfg, requestId) {
     return json({ error: { code: "invalid_signup", message: "Enter a valid email and a password of 12–72 UTF-8 bytes." } }, 400, requestId);
   }
   const email = body.email.trim().toLowerCase();
-  const { response } = await supabaseRequest(cfg, "/auth/v1/signup", {
+  const { response, body: signupResult } = await supabaseRequest(cfg, "/auth/v1/signup", {
     method: "POST", body: JSON.stringify({ email, password: body.password })
   });
   if (response.status === 429) return json({ error: { code: "try_later", message: "Please wait before trying again." } }, 429, requestId);
   if (response.status >= 500) return json({ error: { code: "identity_unavailable", message: "Registration is temporarily unavailable." } }, 503, requestId);
+  if (response.ok && (typeof signupResult?.access_token === "string" || typeof signupResult?.session?.access_token === "string")) {
+    return json({ error: { code: "email_confirmation_required", message: "Email confirmation is not enabled for this identity project. Registration is temporarily unavailable." } }, 503, requestId);
+  }
+  if (response.status >= 400) return json({ error: { code: "invalid_signup", message: "The registration details could not be accepted." } }, 400, requestId);
   // Keep the response identical for existing and new addresses to prevent account enumeration.
   return json({ ok: true, message: "If registration can proceed, a verification email will be sent. Verify your address before signing in." }, 202, requestId);
 }
