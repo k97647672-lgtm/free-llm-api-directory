@@ -20,8 +20,8 @@ test("matches provider names and IDs from loaded catalogue data",()=>{
 });
 test("builds alphabetic suggestions from whatever models are loaded",()=>{
  const suggestions=buildSuggestions(catalogue,"example/",10);
- assert.equal(suggestions.length,2);
- assert.deepEqual(suggestions.map(x=>x.label),["Nova 4.2 Instruct","Vision Plus"]);
+ assert.equal(suggestions.length,3);
+ assert.deepEqual(suggestions.map(x=>x.label),["Example AI","Nova 4.2 Instruct","Vision Plus"]);
 });
 test("matches modalities and handles missing optional model fields",()=>{
  assert.equal(matchesModel({name:"Text only",modalities:["text"]},"TEXT"),true);
