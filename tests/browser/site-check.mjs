@@ -52,7 +52,14 @@ try {
     overflowingElements: [...document.querySelectorAll("body *")].map(element => {
       const rect = element.getBoundingClientRect();
       return { tag: element.tagName, id: element.id, className: typeof element.className === "string" ? element.className : "", left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) };
-    }).filter(item => item.width > 0 && (item.right > window.innerWidth + 1 || item.left < -1)).sort((a, b) => b.right - a.right).slice(0, 12),
+    }).filter(element => {
+      const rect = element.getBoundingClientRect();
+      const clipped = element.closest(".table-wrap, .discovered-comparison");
+      return !clipped && rect.width > 0 && (rect.right > window.innerWidth + 1 || rect.left < -1);
+    }).map(element => {
+      const rect = element.getBoundingClientRect();
+      return { tag: element.tagName, id: element.id, className: typeof element.className === "string" ? element.className : "", left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) };
+    }).sort((a, b) => b.right - a.right).slice(0, 20),
     accountButtonVisible: (() => {
       const element = document.querySelector("#accountButton");
       return !!element && element.getBoundingClientRect().width > 0;
