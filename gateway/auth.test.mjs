@@ -36,7 +36,6 @@ function env(overrides = {}) {
     SUPABASE_URL: "https://project.supabase.co",
     SUPABASE_ANON_KEY: "public-test-key",
     APP_ORIGIN: "https://app.example.test",
-    AUTH_CALLBACK_URL: "https://app.example.test/api/v1/auth/google/callback",
     AUTH_RATE_LIMIT_SECRET: "test-only-rate-limit-secret-32-bytes-minimum",
     ...overrides
   };
@@ -67,7 +66,9 @@ test("signup rejects invalid passwords before contacting the identity service", 
 
 test("signup sends the password only to Supabase and returns an enumeration-safe response", async t => {
   let sentBody;
-  t.mock.method(globalThis, "fetch", async (_url, init) => {
+  let sentUrl;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    sentUrl = String(url);
     sentBody = JSON.parse(init.body);
     return new Response(JSON.stringify({ id: "pending-user" }), { status: 200 });
   });
@@ -77,6 +78,7 @@ test("signup sends the password only to Supabase and returns an enumeration-safe
   }));
   assert.equal(response.status, 202);
   assert.match((await response.json()).message, /verification email/i);
+  assert.equal(new URL(sentUrl).searchParams.get("redirect_to"), "https://app.example.test/?auth=confirm");
   assert.equal(sentBody.email, "person@example.com");
   assert.equal(sentBody.password, "correct-horse-battery-staple");
 });
@@ -99,42 +101,19 @@ test("state-changing auth routes reject a foreign Origin", async () => {
   assert.equal((await response.json()).error.code, "origin_not_allowed");
 });
 
-test("email verification accepts only signup token hashes", async () => {
-  const path = "/api/v1/auth/email/verify?token_hash=abc123&type=recovery";
-  const response = await call(path, request(path));
-  assert.equal(response.status, 400);
-  assert.equal((await response.json()).error.code, "verification_invalid");
-});
-
-test("Google callback rejects missing flow cookie and clears it", async () => {
-  const path = "/api/v1/auth/google/callback?code=abc";
-  const response = await call(path, request(path));
-  assert.equal(response.status, 400);
-  assert.match(response.headers.get("set-cookie"), /__Host-llm_oauth=;/);
-});
-
-test("Google sign-in creates a short-lived PKCE flow and redirects to Supabase", async () => {
-  const response = await call("/api/v1/auth/google", request("/api/v1/auth/google"));
-  assert.equal(response.status, 303);
-  const location = new URL(response.headers.get("location"));
-  assert.equal(location.origin, "https://project.supabase.co");
-  assert.equal(location.pathname, "/auth/v1/authorize");
-  assert.equal(location.searchParams.get("provider"), "google");
-  assert.equal(location.searchParams.get("code_challenge_method"), "s256");
-  assert.match(location.searchParams.get("code_challenge"), /^[A-Za-z0-9_-]{43}$/);
-  assert.match(response.headers.get("set-cookie"), /__Host-llm_oauth=/);
+test("email completion rejects a foreign Origin", async () => {
+  const path = "/api/v1/auth/email/complete";
+  const response = await call(path, request(path, {
+    method: "POST", body: { access_token: "a".repeat(32) },
+    headers: { origin: "https://attacker.example" }
+  }));
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error.code, "origin_not_allowed");
 });
 
 test("session introspection requires a session cookie", async () => {
   const response = await call("/api/v1/auth/me", request("/api/v1/auth/me"));
   assert.equal(response.status, 401);
-});
-
-test("auth configuration rejects non-HTTPS or cross-origin callback URLs", async () => {
-  const response = await call("/api/v1/auth/google", request("/api/v1/auth/google"), env({
-    AUTH_CALLBACK_URL: "https://evil.example/callback"
-  }));
-  assert.equal(response.status, 503);
 });
 
 test("verified email/password login creates an opaque HttpOnly platform session", async t => {
@@ -159,42 +138,23 @@ test("verified email/password login creates an opaque HttpOnly platform session"
   assert.equal(body.account.id, "platform-account-1");
 });
 
-test("email verification exchanges only the signup token and establishes a session", async t => {
+test("email completion validates the Supabase-confirmed user and establishes a platform session", async t => {
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {
     calls.push({ url: String(url), body: init.body });
-    if (String(url).endsWith("/auth/v1/verify")) {
-      return new Response(JSON.stringify({ access_token: "verified-access-token" }), { status: 200 });
-    }
     return new Response(JSON.stringify(confirmedUser), { status: 200 });
   });
-  const path = "/api/v1/auth/email/verify?token_hash=abc123&type=signup";
-  const response = await call(path, request(path), env({ PLATFORM_DB: dbStub({ account }) }));
-  assert.equal(response.status, 303);
-  assert.equal(new URL(response.headers.get("location")).searchParams.get("auth"), "verified");
-  assert.equal(JSON.parse(calls[0].body).type, "signup");
-  assert.match(response.headers.get("set-cookie"), /__Host-llm_session=/);
-});
-
-test("Google OAuth callback consumes its PKCE flow and clears the transient cookie", async t => {
-  t.mock.method(globalThis, "fetch", async (url, init) => {
-    if (String(url).includes("/token?grant_type=pkce")) {
-      const body = JSON.parse(init.body);
-      assert.equal(body.auth_code, "oauth-code");
-      assert.equal(body.code_verifier, "stored-verifier");
-      return new Response(JSON.stringify({ access_token: "google-access-token" }), { status: 200 });
-    }
-    return new Response(JSON.stringify(confirmedUser), { status: 200 });
-  });
-  const flowId = "a".repeat(32);
-  const path = "/api/v1/auth/google/callback?code=oauth-code";
+  const path = "/api/v1/auth/email/complete";
   const response = await call(path, request(path, {
-    cookie: "__Host-llm_oauth=" + flowId
-  }), env({ PLATFORM_DB: dbStub({ account, flow: { code_verifier: "stored-verifier" } }) }));
-  assert.equal(response.status, 303);
-  assert.equal(new URL(response.headers.get("location")).searchParams.get("auth"), "google");
-  assert.match(response.headers.get("set-cookie"), /__Host-llm_session=/);
-  assert.match(response.headers.get("set-cookie"), /__Host-llm_oauth=;/);
+    method: "POST",
+    body: { access_token: "verified-access-token" },
+    headers: { origin: "https://app.example.test" }
+  }), env({ PLATFORM_DB: dbStub({ account }) }));
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /\/auth\/v1\/user$/);
+  assert.match(response.headers.get("set-cookie"), /__Host-llm_session=.*Secure.*HttpOnly.*SameSite=Lax/);
+  assert.equal((await response.json()).account.emailVerified, true);
 });
 
 test("session introspection returns only the current account's public identity", async () => {
@@ -235,9 +195,12 @@ test("signup refuses an identity project that auto-confirms email addresses", as
 });
 
 test("auth configuration requires a sufficiently strong rate-limit HMAC secret", async () => {
-  const response = await call("/api/v1/auth/google", request("/api/v1/auth/google"), env({
-    AUTH_RATE_LIMIT_SECRET: "too-short"
-  }));
+  const path = "/api/v1/auth/signup";
+  const response = await call(path, request(path, {
+    method: "POST",
+    body: { email: "a@example.com", password: "correct-horse-battery-staple" },
+    headers: { origin: "https://app.example.test" }
+  }), env({ AUTH_RATE_LIMIT_SECRET: "too-short" }));
   assert.equal(response.status, 503);
   assert.equal((await response.json()).error.code, "authentication_unavailable");
 });
