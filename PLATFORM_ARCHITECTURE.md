@@ -46,8 +46,8 @@ The existing probe-ingestion Worker remains a separate service. Its GitHub write
 ### Authentication and authorization
 
 - Public self-service registration is a product requirement: users authenticate to the platform independently of the model providers whose API keys they connect.
-- Use a configurable OIDC adapter for platform sign-in; never make a model-provider API key or account the platform login credential.
-- Use Authorization Code + PKCE, strict issuer/audience/signature/nonce validation, one-time state, verified email where used, and an internal account key of (issuer, subject).
+- Use Supabase Auth email/password for platform sign-in; require confirmed email before creating a platform session. Never make a model-provider API key or account the platform login credential.
+- Map the verified Supabase issuer and subject to an internal account key. Google OAuth is intentionally disabled and is not required.
 - Use opaque, revocable browser sessions with only SHA-256 token hashes stored in D1; protect cookie-authenticated mutations with CSRF and Origin checks.
 - Store only hashed platform API tokens; show a newly created token once.
 - Enforce owner scoping in every D1 query and use parameterized SQL.
@@ -117,11 +117,11 @@ No client-supplied base URL, arbitrary headers, redirect following, or unbounded
 - **Implemented foundation:** add Web Crypto AES-256-GCM envelope encryption with random per-record DEKs, wrapped by a runtime-supplied KEK, and bind ciphertext to owner ID, record ID and key version using authenticated additional data.
 - **Implemented tests:** cover round-trip encryption, nonce uniqueness, tamper detection, owner/key-ID binding, version rejection and invalid/oversized inputs.
 - **Product decision confirmed:** public users can register and connect their own provider keys.
-- **Implemented:** Supabase Auth adapter for email/password signup, verified-email login, default confirmation-email redirect completion, current-session introspection and logout.
-- **Implemented:** D1-backed opaque session hashes, short-lived PKCE flow records, per-IP auth counters, same-origin mutation checks and a public account dialog.
-- **Configuration required:** Supabase project values and Worker secrets must be configured after the Worker runtime is deployed. The existing D1 database and migration are provisioned; the `PLATFORM_DB` binding is declared in Wrangler. Custom SMTP/domain setup is deferred until public launch.
-- **Still required:** run integration tests against a dedicated Supabase project and complete preview security testing before enabling real provider-key storage.
-- **Still required:** provision and bind D1, apply the migration only in an approved environment, and configure the KEK as a Worker secret.
+- **Implemented:** Supabase Auth adapter for email/password signup, verified-email login, default confirmation-email redirect completion, current-session introspection and logout. Google sign-in is not part of this implementation.
+- **Implemented:** D1-backed opaque session hashes, per-IP HMAC rate counters, same-origin mutation checks and a public email/password account dialog. The legacy `auth_flows` table remains unused; no destructive schema change is needed.
+- **Provisioned:** the existing `free-llm-platform-db` database has the migration applied and its foreign-key/index behavior verified. `wrangler.jsonc` declares the `PLATFORM_DB` binding with the existing database ID.
+- **Configuration required:** Supabase project values and Worker secrets must be configured after the Worker runtime is merged and deployed. Custom SMTP/domain setup is deferred until public launch.
+- **Still required:** complete an end-to-end preview integration test against the configured Supabase project before enabling real provider-key storage.
 - **Still required:** implement versioned keyring/rotation, token issuance/verification, owner-scoped CRUD and redaction tests before production credential storage.
 
 ### Phase 3 — Provider access verification
