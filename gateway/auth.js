@@ -198,6 +198,23 @@ async function enforceRateLimit(request, cfg, action, limit) {
   ).bind(keyHash, expires, now, now).first();
   return Number.isSafeInteger(row?.request_count) && row.request_count <= limit;
 }
+export async function enforceAccountRateLimit(env, accountId, action, limit) {
+  const cfg = config(env);
+  if (typeof accountId !== "string" || !accountId) return false;
+  const keyHash = await hmacSha256(action + "|account:" + accountId, cfg.rateLimitSecret);
+  const now = nowIso();
+  const expires = plusSeconds(15 * 60);
+  const row = await cfg.db.prepare(
+    `INSERT INTO auth_rate_limits (key_hash, request_count, expires_at)
+     VALUES (?, 1, ?)
+     ON CONFLICT(key_hash) DO UPDATE SET
+       request_count = CASE WHEN auth_rate_limits.expires_at <= ? THEN 1 ELSE auth_rate_limits.request_count + 1 END,
+       expires_at = CASE WHEN auth_rate_limits.expires_at <= ? THEN excluded.expires_at ELSE auth_rate_limits.expires_at END
+     RETURNING request_count`
+  ).bind(keyHash, expires, now, now).first();
+  return Number.isSafeInteger(row?.request_count) && row.request_count <= limit;
+}
+
 async function handleSignup(request, env, cfg, requestId) {
   if (!originAllowed(request, cfg.appOrigin)) return json({ error: { code: "origin_not_allowed" } }, 403, requestId);
   if (!await enforceRateLimit(request, cfg, "signup", 5)) return json({ error: { code: "try_later", message: "Please wait before trying again." } }, 429, requestId);
