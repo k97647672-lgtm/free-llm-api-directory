@@ -11,6 +11,20 @@ CREATE TABLE IF NOT EXISTS accounts (
   UNIQUE (auth_issuer, auth_subject)
 );
 
+-- Opaque browser sessions: only a SHA-256 token hash is persisted.
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY NOT NULL,
+  account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  session_token_hash BLOB NOT NULL UNIQUE,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  expires_at TEXT NOT NULL,
+  last_used_at TEXT,
+  revoked_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_account_active
+  ON sessions(account_id, revoked_at, expires_at);
+
 CREATE TABLE IF NOT EXISTS api_tokens (
   id TEXT PRIMARY KEY NOT NULL,
   account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
