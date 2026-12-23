@@ -6,45 +6,43 @@ on:
     paths:
       - "providers.json"
       - "provider-verification.json"
+      - "scripts/validate_providers.py"
       - "scripts/validate_provider_verification.py"
       - "scripts/test_provider_endpoint.py"
-      - "provider-management.js"
-      - ".github/workflows/manual-provider-endpoint-test.yml"
-      - "provider-verification.json"
-      - "scripts/validate_provider_verification.py"
       - "PROVIDER_VERIFICATION.md"
-      - "scripts/validate_providers.py"
-      - "scripts/benchmark_reliability.py"
-      - "scripts/run_probe.py"
-      - "scripts/aggregate_benchmark_probes.py"
-      - "probe-ingest/**"
+      - "provider-management.js"
       - "tests/test_*.py"
+      - "tests/test_*.cjs"
       - "app.js"
       - "search.js"
-      - "tests/test_*.cjs"
       - "index.html"
       - "styles.css"
+      - "probe-ingest/**"
       - ".github/workflows/provider-data-validation.yml"
       - ".github/workflows/daily-llm-discovery.yml"
       - ".github/workflows/reliability-benchmark.yml"
+      - ".github/workflows/manual-provider-endpoint-test.yml"
       - ".github/workflows/deploy-probe-ingest.yml"
       - ".github/workflows/aggregate-probe-reports.yml"
   pull_request:
     paths:
       - "providers.json"
+      - "provider-verification.json"
       - "scripts/validate_providers.py"
-      - "scripts/benchmark_reliability.py"
-      - "scripts/run_probe.py"
-      - "scripts/aggregate_benchmark_probes.py"
-      - "probe-ingest/**"
+      - "scripts/validate_provider_verification.py"
+      - "scripts/test_provider_endpoint.py"
+      - "PROVIDER_VERIFICATION.md"
+      - "provider-management.js"
       - "tests/test_*.py"
+      - "tests/test_*.cjs"
       - "app.js"
       - "search.js"
-      - "tests/test_*.cjs"
       - "index.html"
       - "styles.css"
+      - "probe-ingest/**"
       - ".github/workflows/provider-data-validation.yml"
       - ".github/workflows/reliability-benchmark.yml"
+      - ".github/workflows/manual-provider-endpoint-test.yml"
       - ".github/workflows/deploy-probe-ingest.yml"
       - ".github/workflows/aggregate-probe-reports.yml"
   workflow_dispatch:
@@ -72,6 +70,7 @@ jobs:
         run: |
           node --check search.js
           node --check app.js
+          node --check discovered.js
           node --check provider-management.js
           node --test tests/test_search.cjs
           node --check probe-ingest/worker.js
