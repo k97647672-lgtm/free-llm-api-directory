@@ -6,8 +6,12 @@
 /tests/
 /README.md
 /SOURCES.md
+/PLATFORM_ARCHITECTURE.md
 /.assetsignore
 /wrangler.jsonc
+/gateway/
+/probe-ingest/
+/benchmarks/probes/README.md
 
 # Exclude repository metadata and local Wrangler state from public static assets.
 /.git/**

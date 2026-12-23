@@ -2,8 +2,11 @@
   "name": "free-llm-api-directory",
   "compatibility_date": "2026-12-22",
   "preview_urls": true,
+  "main": "gateway/worker.js",
   "assets": {
-    "directory": "."
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
   },
   "previews": {}
 }
