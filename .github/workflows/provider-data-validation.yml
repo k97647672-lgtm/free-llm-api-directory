@@ -7,6 +7,11 @@ on:
       - "providers.json"
       - "provider-verification.json"
       - "scripts/validate_provider_verification.py"
+      - "scripts/test_provider_endpoint.py"
+      - "provider-management.js"
+      - ".github/workflows/manual-provider-endpoint-test.yml"
+      - "provider-verification.json"
+      - "scripts/validate_provider_verification.py"
       - "PROVIDER_VERIFICATION.md"
       - "scripts/validate_providers.py"
       - "scripts/benchmark_reliability.py"
@@ -67,6 +72,7 @@ jobs:
         run: |
           node --check search.js
           node --check app.js
+          node --check provider-management.js
           node --test tests/test_search.cjs
           node --check probe-ingest/worker.js
           node --test probe-ingest/test_worker.mjs
