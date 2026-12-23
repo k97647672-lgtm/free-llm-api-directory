@@ -58,7 +58,7 @@ Set the Supabase Site URL to the exact `APP_ORIGIN` configured for this deployme
 - Signup, password login and logout require an exact same-origin `Origin` header.
 - State-changing requests have a small JSON body limit and use same-origin browser requests.
 - Google OAuth uses S256 PKCE and a one-time D1 flow record with a short expiry. Supabase validates its OAuth state and Google provider callback.
-- Signup, login, Google OAuth start and email verification have D1-backed per-IP request limits. The Worker stores a one-way hash of the action/IP combination, not the raw IP address.
+- Signup, login, Google OAuth start and email verification have D1-backed per-IP request limits. The Worker stores an HMAC of the action/IP combination using a Worker secret, not the raw IP address or a guessable plain hash.
 - Supabase also applies its own auth rate limits. Add Cloudflare WAF/rate-limit rules for these public endpoints before production launch, because D1 counters are a baseline control, not a replacement for edge abuse protection.
 - No session token, provider key, password, OAuth client secret or platform API token is stored in localStorage or included in application logs.
 - Authentication routes return generic errors and do not disclose whether an email address already has an account.
@@ -84,6 +84,7 @@ Configure these environment-specific values:
 - `SUPABASE_ANON_KEY`: the project's publishable/anon key, stored as a Worker secret for this integration.
 - `APP_ORIGIN`: exact HTTPS origin of the deployed site, with no trailing slash or path.
 - `AUTH_CALLBACK_URL`: exact HTTPS URL `<APP_ORIGIN>/api/v1/auth/google/callback`.
+- `AUTH_RATE_LIMIT_SECRET`: a random secret of at least 32 characters, used as an HMAC key so stored rate-limit identifiers cannot be reversed by guessing IP addresses.
 - `PLATFORM_DB`: D1 binding to the provisioned platform database.
 
 The D1 migration `migrations/0001_platform_identity_and_provider_keys.sql` creates the required account, session, OAuth flow, rate-limit, API-token and provider-key tables. Apply it to a newly provisioned database only after reviewing the target environment. Do not use a placeholder database ID in production configuration.
