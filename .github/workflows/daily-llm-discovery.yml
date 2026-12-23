@@ -48,6 +48,8 @@ jobs:
         run: python scripts/discovery_monitor.py
 
       - name: Build live OpenRouter model catalogue
+        id: live_catalogue
+        continue-on-error: true
         run: python scripts/build_live_catalogue.py
 
       - name: Run integrated reliability benchmark when explicitly enabled
@@ -80,7 +82,8 @@ jobs:
 
       - name: Save discovery and reliability history
         run: |
-          git add monitor/state/openrouter.json monitor/state/discovery_state.json catalogue/live/openrouter.json benchmarks/latest.json benchmarks/history.json
+          git add monitor/state/openrouter.json monitor/state/discovery_state.json benchmarks/latest.json benchmarks/history.json
+          if [ -f catalogue/live/openrouter.json ]; then git add catalogue/live/openrouter.json; fi
           if [ -d benchmarks/history ]; then git add benchmarks/history/; fi
           if git diff --cached --quiet; then
             echo "No discovery or benchmark changes to save."
