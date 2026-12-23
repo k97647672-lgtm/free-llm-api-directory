@@ -45,8 +45,11 @@ The existing probe-ingestion Worker remains a separate service. Its GitHub write
 
 ### Authentication and authorization
 
-- Introduce user/session authentication before enabling credential CRUD or a shared gateway endpoint.
-- Store only hashed platform access tokens; show a newly created token once.
+- Public self-service registration is a product requirement: users authenticate to the platform independently of the model providers whose API keys they connect.
+- Use a configurable OIDC adapter for platform sign-in; never make a model-provider API key or account the platform login credential.
+- Use Authorization Code + PKCE, strict issuer/audience/signature/nonce validation, one-time state, verified email where used, and an internal account key of (issuer, subject).
+- Use opaque, revocable browser sessions with only SHA-256 token hashes stored in D1; protect cookie-authenticated mutations with CSRF and Origin checks.
+- Store only hashed platform API tokens; show a newly created token once.
 - Enforce owner scoping in every D1 query and use parameterized SQL.
 - Apply request-size limits, strict JSON schemas, CORS allowlists, origin-independent token authentication, and per-account/per-token rate limits.
 - Never accept arbitrary upstream URLs from users. Provider adapters use a server-owned HTTPS hostname allowlist to prevent SSRF.
@@ -113,7 +116,9 @@ No client-supplied base URL, arbitrary headers, redirect following, or unbounded
 - **Implemented foundation:** add the initial D1 schema for external identity subjects, hashed platform API tokens and owner-scoped encrypted provider-key envelopes.
 - **Implemented foundation:** add Web Crypto AES-256-GCM envelope encryption with random per-record DEKs, wrapped by a runtime-supplied KEK, and bind ciphertext to owner ID, record ID and key version using authenticated additional data.
 - **Implemented tests:** cover round-trip encryption, nonce uniqueness, tamper detection, owner/key-ID binding, version rejection and invalid/oversized inputs.
-- **Still required:** select and configure an authentication provider; no authentication or credential CRUD route is active.
+- **Product decision confirmed:** public users can register and connect their own provider keys.
+- **Implemented foundation:** add a hashed browser-session table to the D1 schema and document public OIDC registration, PKCE, CSRF, session revocation and account isolation in `AUTHENTICATION.md`.
+- **Still required:** select and configure the platform's OIDC identity provider; no authentication or credential CRUD route is active.
 - **Still required:** provision and bind D1, apply the migration only in an approved environment, and configure the KEK as a Worker secret.
 - **Still required:** implement versioned keyring/rotation, token issuance/verification, owner-scoped CRUD and redaction tests before production credential storage.
 
