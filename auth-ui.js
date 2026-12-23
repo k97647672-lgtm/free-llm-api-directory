@@ -116,12 +116,44 @@
 
   const params = new URLSearchParams(window.location.search);
   const authResult = params.get("auth");
+  async function completeEmailConfirmation() {
+    if (authResult !== "confirm") return;
+    const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const accessToken = fragment.get("access_token");
+    const tokenType = fragment.get("type");
+    window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+    if (!accessToken || tokenType !== "signup") {
+      showMessage("This confirmation link is incomplete or expired. Please request a new email.", true);
+      dialog.showModal();
+      return;
+    }
+    try {
+      const response = await fetch("/api/v1/auth/email/complete", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ access_token: accessToken })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error?.message || "Email verification could not be completed.");
+      window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
+      await refreshAccount();
+      showMessage("Your email is verified and you're signed in.");
+      dialog.showModal();
+    } catch (error) {
+      showMessage(error.message || "Email verification could not be completed. Please try again.", true);
+      dialog.showModal();
+    }
+  }
   if (authResult === "verified") {
     window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
     dialog.showModal();
   }
-  refreshAccount().then(account => {
-    if (!account) return;
-    if (authResult === "verified") accountEmail.textContent = "Email verified. Signed in as " + account.email;
-  });
+  if (authResult === "confirm") {
+    completeEmailConfirmation();
+  } else {
+    refreshAccount().then(account => {
+      if (account && authResult === "verified") accountEmail.textContent = "Email verified. Signed in as " + account.email;
+    });
+  }
 })();
