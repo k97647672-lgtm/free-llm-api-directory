@@ -16,6 +16,7 @@ Use Cloudflare Rate Limiting rules, keyed by the trusted connecting client IP, f
 | `/api/v1/auth/login` | 10 requests per 15 minutes | Block for 15 minutes |
 | `/api/v1/auth/email/complete` | 10 requests per 15 minutes | Block for 15 minutes |
 | `/api/v1/keys/*/check` | 5 requests per 15 minutes | Managed challenge or short block |
+| `/api/v1/chat/completions` | 20 requests per 15 minutes | Managed challenge or short block |
 
 For the separate probe-ingestion Worker hostname, also apply a rate limit to `POST /v1/reports` (for example, 10 requests per minute per trusted client IP). Probe HMAC signatures remain mandatory; edge limits reduce abuse and do not replace signature verification.
 
