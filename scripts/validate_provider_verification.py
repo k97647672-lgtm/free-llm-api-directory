@@ -95,7 +95,7 @@ def validate(data: object, provider_data: object) -> list[str]:
             errors.append(f"{label}.verification.testedModelIds must be an array of non-empty strings")
         if record.get("endpointStatus") in {"passed", "failed"}:
             if not verification.get("lastEndpointTestAt") or not verification.get("protocol") or not models:
-                errors.append(f"{label}: tested endpoint requires test date, protocol and tested model IDs")
+                errors.append(f"{label}: {record.get('endpointStatus')} endpoint requires test date, protocol and tested model IDs")
             result = verification.get("lastEndpointTestResult")
             if not isinstance(result, dict) or set(result) != TEST_RESULT_FIELDS:
                 errors.append(f"{label}.verification.lastEndpointTestResult must contain only the approved sanitized audit fields")
