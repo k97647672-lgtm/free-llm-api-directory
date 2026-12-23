@@ -60,7 +60,8 @@ function plusSeconds(seconds) { return new Date(Date.now() + seconds * 1000).toI
 function config(env) {
   if (!env.PLATFORM_DB || typeof env.PLATFORM_DB.prepare !== "function") throw new Error("Auth storage unavailable");
   if (typeof env.SUPABASE_URL !== "string" || typeof env.SUPABASE_ANON_KEY !== "string" || !env.SUPABASE_ANON_KEY ||
-      typeof env.APP_ORIGIN !== "string" || typeof env.AUTH_CALLBACK_URL !== "string") {
+      typeof env.APP_ORIGIN !== "string" || typeof env.AUTH_CALLBACK_URL !== "string" ||
+      typeof env.AUTH_RATE_LIMIT_SECRET !== "string" || env.AUTH_RATE_LIMIT_SECRET.length < 32) {
     throw new Error("Auth is not configured");
   }
   const supabase = new URL(env.SUPABASE_URL);
@@ -72,7 +73,8 @@ function config(env) {
       callback.pathname !== "/api/v1/auth/google/callback" || callback.search || callback.hash) {
     throw new Error("Invalid auth configuration");
   }
-  return { db: env.PLATFORM_DB, supabase: supabase.origin, anonKey: env.SUPABASE_ANON_KEY, appOrigin: app.origin, callbackUrl: callback.toString() };
+  return { db: env.PLATFORM_DB, supabase: supabase.origin, anonKey: env.SUPABASE_ANON_KEY,
+    appOrigin: app.origin, callbackUrl: callback.toString(), rateLimitSecret: env.AUTH_RATE_LIMIT_SECRET };
 }
 async function readJson(request) {
   const type = request.headers.get("content-type") || "";
@@ -180,10 +182,17 @@ async function requireSession(request, cfg) {
   if (!row?.id || !row.email_verified_at) return null;
   return { id: row.id, email: row.email, emailVerified: true, tokenHash };
 }
+async function hmacSha256(value, secret) {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), {
+    name: "HMAC", hash: "SHA-256"
+  }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(value));
+  return [...new Uint8Array(signature)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
 async function enforceRateLimit(request, cfg, action, limit) {
   const ip = request.headers.get("cf-connecting-ip");
   if (!ip || ip.length > 128) return false;
-  const keyHash = await sha256(action + "|" + ip);
+  const keyHash = await hmacSha256(action + "|" + ip, cfg.rateLimitSecret);
   const now = nowIso();
   const expires = plusSeconds(15 * 60);
   const row = await cfg.db.prepare(
