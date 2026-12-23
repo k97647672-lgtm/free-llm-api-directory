@@ -1,0 +1,199 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": null,
+  "policy": {
+    "documentation": "A listed official documentation URL is a lead, not proof that the current endpoint or model is available.",
+    "endpoint": "Only a successful authenticated, model-specific request can be marked passed. Record protocol, model, timestamp, region and evidence; never store credentials or prompt/response bodies.",
+    "freeAccess": "Only mark verified when exact model, account tier, region, quota window, payment requirements and applicable terms are evidenced. Zero-priced router metadata is insufficient.",
+    "expiryDays": 30
+  },
+  "providers": [
+    {
+      "providerId": "google-ai-studio",
+      "documentationStatus": "listed_not_reviewed",
+      "endpointStatus": "not_tested",
+      "freeAccessStatus": "not_tested",
+      "verification": {
+        "lastReviewedAt": null,
+        "lastEndpointTestAt": null,
+        "lastFreeAccessReviewAt": null,
+        "testedModelIds": [],
+        "protocol": null,
+        "region": null,
+        "evidenceUrls": [
+          "https://ai.google.dev/gemini-api/docs/pricing",
+          "https://ai.google.dev/gemini-api/docs/rate-limits",
+          "https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash",
+          "https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite",
+          "https://ai.google.dev/gemini-api/docs/terms",
+          "https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite"
+        ],
+        "reviewerNotes": ""
+      }
+    },
+    {
+      "providerId": "openrouter",
+      "documentationStatus": "listed_not_reviewed",
+      "endpointStatus": "not_tested",
+      "freeAccessStatus": "not_tested",
+      "verification": {
+        "lastReviewedAt": null,
+        "lastEndpointTestAt": null,
+        "lastFreeAccessReviewAt": null,
+        "testedModelIds": [],
+        "protocol": null,
+        "region": null,
+        "evidenceUrls": [
+          "https://openrouter.ai/collections/free-models",
+          "https://openrouter.ai/docs/faq",
+          "https://openrouter.ai/docs/api-reference/limits",
+          "https://openrouter.ai/api/v1/models"
+        ],
+        "reviewerNotes": ""
+      }
+    },
+    {
+      "providerId": "groq",
+      "documentationStatus": "listed_not_reviewed",
+      "endpointStatus": "not_tested",
+      "freeAccessStatus": "not_tested",
+      "verification": {
+        "lastReviewedAt": null,
+        "lastEndpointTestAt": null,
+        "lastFreeAccessReviewAt": null,
+        "testedModelIds": [],
+        "protocol": null,
+        "region": null,
+        "evidenceUrls": [
+          "https://console.groq.com/docs/rate-limits",
+          "https://console.groq.com/docs/models"
+        ],
+        "reviewerNotes": ""
+      }
+    },
+    {
+      "providerId": "cerebras",
+      "documentationStatus": "listed_not_reviewed",
+      "endpointStatus": "not_tested",
+      "freeAccessStatus": "not_tested",
+      "verification": {
+        "lastReviewedAt": null,
+        "lastEndpointTestAt": null,
+        "lastFreeAccessReviewAt": null,
+        "testedModelIds": [],
+        "protocol": null,
+        "region": null,
+        "evidenceUrls": [
+          "https://inference-docs.cerebras.ai/support/rate-limits",
+          "https://inference-docs.cerebras.ai/quickstart"
+        ],
+        "reviewerNotes": ""
+      }
+    },
+    {
+      "providerId": "nvidia",
+      "documentationStatus": "listed_not_reviewed",
+      "endpointStatus": "not_tested",
+      "freeAccessStatus": "not_tested",
+      "verification": {
+        "lastReviewedAt": null,
+        "lastEndpointTestAt": null,
+        "lastFreeAccessReviewAt": null,
+        "testedModelIds": [],
+        "protocol": null,
+        "region": null,
+        "evidenceUrls": [
+          "https://docs.api.nvidia.com/nim/docs/product",
+          "https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf"
+        ],
+        "reviewerNotes": ""
+      }
+    },
+    {
+      "providerId": "cloudflare-workers-ai",
+      "documentationStatus": "listed_not_reviewed",
+      "endpointStatus": "not_tested",
+      "freeAccessStatus": "not_tested",
+      "verification": {
+        "lastReviewedAt": null,
+        "lastEndpointTestAt": null,
+        "lastFreeAccessReviewAt": null,
+        "testedModelIds": [],
+        "protocol": null,
+        "region": null,
+        "evidenceUrls": [
+          "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+          "https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/",
+          "https://developers.cloudflare.com/workers-ai/models/glm-4.7-flash/",
+          "https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/",
+          "https://developers.cloudflare.com/changelog/post/2026-07-28-models-require-workers-paid/"
+        ],
+        "reviewerNotes": ""
+      }
+    },
+    {
+      "providerId": "cohere",
+      "documentationStatus": "listed_not_reviewed",
+      "endpointStatus": "not_tested",
+      "freeAccessStatus": "not_tested",
+      "verification": {
+        "lastReviewedAt": null,
+        "lastEndpointTestAt": null,
+        "lastFreeAccessReviewAt": null,
+        "testedModelIds": [],
+        "protocol": null,
+        "region": null,
+        "evidenceUrls": [
+          "https://docs.cohere.com/docs/going-live",
+          "https://docs.cohere.com/docs/rate-limits",
+          "https://docs.cohere.com/docs/compatibility-api",
+          "https://docs.cohere.com/docs/command-a-plus"
+        ],
+        "reviewerNotes": ""
+      }
+    },
+    {
+      "providerId": "kilo-ai-gateway",
+      "documentationStatus": "listed_not_reviewed",
+      "endpointStatus": "not_tested",
+      "freeAccessStatus": "not_tested",
+      "verification": {
+        "lastReviewedAt": null,
+        "lastEndpointTestAt": null,
+        "lastFreeAccessReviewAt": null,
+        "testedModelIds": [],
+        "protocol": null,
+        "region": null,
+        "evidenceUrls": [
+          "https://kilo.ai/docs/gateway/authentication",
+          "https://kilo.ai/docs/gateway/api-reference",
+          "https://kilo.ai/docs/gateway/usage-and-billing",
+          "https://kilo.ai/gateway"
+        ],
+        "reviewerNotes": ""
+      }
+    },
+    {
+      "providerId": "alibaba-model-studio",
+      "documentationStatus": "listed_not_reviewed",
+      "endpointStatus": "not_tested",
+      "freeAccessStatus": "not_tested",
+      "verification": {
+        "lastReviewedAt": null,
+        "lastEndpointTestAt": null,
+        "lastFreeAccessReviewAt": null,
+        "testedModelIds": [],
+        "protocol": null,
+        "region": null,
+        "evidenceUrls": [
+          "https://www.alibabacloud.com/help/en/model-studio/new-free-quota",
+          "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+          "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash",
+          "https://www.alibabacloud.com/help/en/model-studio/get-api-key",
+          "https://www.alibabacloud.com/help/en/model-studio/base-url"
+        ],
+        "reviewerNotes": ""
+      }
+    }
+  ]
+}
