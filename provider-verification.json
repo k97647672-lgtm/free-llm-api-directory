@@ -10,11 +10,11 @@
   "providers": [
     {
       "providerId": "google-ai-studio",
-      "documentationStatus": "listed_not_reviewed",
+      "documentationStatus": "reviewed",
       "endpointStatus": "not_tested",
       "freeAccessStatus": "not_tested",
       "verification": {
-        "lastReviewedAt": null,
+        "lastReviewedAt": "2026-12-23",
         "lastEndpointTestAt": null,
         "lastFreeAccessReviewAt": null,
         "testedModelIds": [],
@@ -28,7 +28,7 @@
           "https://ai.google.dev/gemini-api/docs/terms",
           "https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite"
         ],
-        "reviewerNotes": ""
+        "reviewerNotes": "Reviewed official Gemini Developer API pricing, rate limits, model cards (Gemini 3.8 Flash, 3.5 Flash-Lite and 3.1 Flash-Lite), GenerateContent API reference and Additional Terms on 2026-12-23. Official model pages list standard input/output as free of charge on the Free tier for these exact models. Rate limits are per project, vary by model and usage tier, and daily request quotas reset at midnight Pacific; active project limits must be checked in AI Studio. Free-tier content may be used to improve Google products. Terms require users to be 18+, limit use to developer/business purposes and available regions, and require paid services for API clients made available in the EEA, Switzerland or UK. Documentation review only: this does not verify this project's Free-tier eligibility, region, quota or endpoint operation; endpointStatus and freeAccessStatus remain not_tested."
       }
     },
     {
