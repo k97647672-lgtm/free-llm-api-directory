@@ -71,6 +71,7 @@
         '<div class="provider-test-result">' + resultText +
         (audit.lastEndpointTestAt ? '<br>Last tested: ' + escapeHtml(audit.lastEndpointTestAt) : '') + '</div>' +
         '<div class="provider-evidence">' + (evidence || '<span>No evidence links recorded.</span>') + '</div>' +
+        '<p><a href="https://github.com/k97647672-lgtm/free-llm-api-directory/edit/main/provider-verification.json" target="_blank" rel="noreferrer">Edit verification registry on GitHub ↗</a></p>' +
         '<div class="provider-model-row"><select class="provider-model-select" data-provider-model="' +
         escapeHtml(provider.id) + '" aria-label="Choose model to test for ' + escapeHtml(provider.name) + '">' +
         (modelOptions || '<option value="">No supported model protocol</option>') + '</select>' +
