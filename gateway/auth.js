@@ -170,8 +170,26 @@ async function requireSession(request, cfg) {
   if (!row?.id || !row.email_verified_at) return null;
   return { id: row.id, email: row.email, emailVerified: true, tokenHash };
 }
+async function enforceRateLimit(request, cfg, action, limit) {
+  const ip = request.headers.get("cf-connecting-ip");
+  if (!ip || ip.length > 128) return false;
+  const keyHash = await sha256(action + "|" + ip);
+  const now = nowIso();
+  const expires = plusSeconds(15 * 60);
+  const row = await cfg.db.prepare(
+    `INSERT INTO auth_rate_limits (key_hash, request_count, expires_at)
+     VALUES (?, 1, ?)
+     ON CONFLICT(key_hash) DO UPDATE SET
+       request_count = CASE WHEN auth_rate_limits.expires_at <= ? THEN 1 ELSE auth_rate_limits.request_count + 1 END,
+       expires_at = CASE WHEN auth_rate_limits.expires_at <= ? THEN excluded.expires_at ELSE auth_rate_limits.expires_at END
+     RETURNING request_count`
+  ).bind(keyHash, expires, now, now).first();
+  await cfg.db.prepare("DELETE FROM auth_rate_limits WHERE expires_at <= ?").bind(now).run();
+  return Number.isSafeInteger(row?.request_count) && row.request_count <= limit;
+}
 async function handleSignup(request, env, cfg, requestId) {
   if (!originAllowed(request, cfg.appOrigin)) return json({ error: { code: "origin_not_allowed" } }, 403, requestId);
+  if (!await enforceRateLimit(request, cfg, "signup", 5)) return json({ error: { code: "try_later", message: "Please wait before trying again." } }, 429, requestId);
   const body = await readJson(request);
   if (!body || !validEmail(body.email) || !validPassword(body.password)) {
     return json({ error: { code: "invalid_signup", message: "Enter a valid email and a password of 12–72 UTF-8 bytes." } }, 400, requestId);
@@ -187,6 +205,7 @@ async function handleSignup(request, env, cfg, requestId) {
 }
 async function handleLogin(request, env, cfg, requestId) {
   if (!originAllowed(request, cfg.appOrigin)) return json({ error: { code: "origin_not_allowed" } }, 403, requestId);
+  if (!await enforceRateLimit(request, cfg, "login", 10)) return json({ error: { code: "try_later", message: "Please wait before trying again." } }, 429, requestId);
   const body = await readJson(request);
   if (!body || !validEmail(body.email) || typeof body.password !== "string" || body.password.length > 1024) {
     return json({ error: { code: "invalid_credentials", message: "Email or password is incorrect." } }, 400, requestId);
@@ -204,6 +223,7 @@ async function handleLogin(request, env, cfg, requestId) {
   return setSession(requestId, cfg, session);
 }
 async function handleGoogleStart(request, cfg, requestId) {
+  if (!await enforceRateLimit(request, cfg, "google-oauth", 10)) return json({ error: { code: "try_later" } }, 429, requestId);
   const flowId = randomToken(24);
   const verifier = randomToken(48);
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(verifier));
@@ -248,6 +268,7 @@ async function handleGoogleCallback(request, cfg, requestId) {
   return setSession(requestId, cfg, session, true);
 }
 async function handleEmailVerify(request, cfg, requestId) {
+  if (!await enforceRateLimit(request, cfg, "email-verify", 10)) return json({ error: { code: "try_later" } }, 429, requestId);
   const url = new URL(request.url);
   const tokenHash = url.searchParams.get("token_hash");
   const type = url.searchParams.get("type");
