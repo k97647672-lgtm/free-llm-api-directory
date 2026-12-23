@@ -12,13 +12,13 @@ const provider = {
   id: "groq", name: "Groq", baseUrl: "https://api.groq.com/openai/v1",
   models: [{ id: "model-1", model: "test-model", apiStyle: "openai", baseUrl: "https://api.groq.com/openai/v1" }]
 };
-async function makeState({ owned = true, usageTable = true, selectedProvider = provider } = {}) {
+async function makeState({ owned = true, usageTable = true, selectedProvider = provider, providerId = selectedProvider.id } = {}) {
   const envelope = await encryptProviderCredential({
     plaintext: "provider-secret", ownerId: account.id, keyId,
     keyEncryptionKey, keyVersion: 1, cryptoImpl: webcrypto
   });
   const row = owned ? {
-    id: keyId, account_id: account.id, provider_id: "groq",
+    id: keyId, account_id: account.id, provider_id: providerId,
     algorithm: envelope.algorithm, encryption_version: 1,
     ciphertext: Uint8Array.from(Buffer.from(envelope.ciphertext, "base64")),
     ciphertext_iv: Uint8Array.from(Buffer.from(envelope.ciphertextIv, "base64")),
@@ -162,4 +162,30 @@ test("rejects unapproved catalogue endpoints before sending credentials", async 
   const response = await call(state);
   assert.equal(response.status, 422);
   assert.equal(called, false);
+});
+
+
+test("uses the Google AI Studio adapter without putting the key in the URL", async t => {
+  const googleProvider = {
+    id: "google-ai-studio", name: "Google AI Studio", baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    models: [{ id: "gemini-2.5-flash", model: "gemini-2.5-flash", apiStyle: "google", baseUrl: "https://generativelanguage.googleapis.com/v1beta" }]
+  };
+  const state = await makeState({ selectedProvider: googleProvider, providerId: googleProvider.id });
+  let captured;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    captured = { url: String(url), init };
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: "Hello from Gemini" }] }, finishReason: "STOP" }],
+      usageMetadata: { promptTokenCount: 4, candidatesTokenCount: 5 }
+    }), { status: 200 });
+  });
+  const response = await call(state, { ...input, providerId: googleProvider.id, modelId: "gemini-2.5-flash" });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.choices[0].message.content, "Hello from Gemini");
+  assert.equal(body.usage.total_tokens, 9);
+  assert.equal(captured.url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent");
+  assert.equal(captured.init.headers["x-goog-api-key"], "provider-secret");
+  assert.equal(captured.url.includes("provider-secret"), false);
+  assert.equal(JSON.parse(captured.init.body).contents[0].role, "user");
 });
