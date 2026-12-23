@@ -1,3 +1,4 @@
+import { readBoundedJson } from "./http.js";
 const SESSION_COOKIE = "__Host-llm_session";
 const SESSION_SECONDS = 60 * 60 * 24 * 7;
 const MAX_BODY_BYTES = 8 * 1024;
@@ -73,13 +74,7 @@ function config(env) {
     appOrigin: app.origin, rateLimitSecret: env.AUTH_RATE_LIMIT_SECRET };
 }
 async function readJson(request) {
-  const type = request.headers.get("content-type") || "";
-  if (!type.toLowerCase().includes("application/json")) return null;
-  const length = Number(request.headers.get("content-length") || 0);
-  if (length > MAX_BODY_BYTES) return null;
-  const raw = await request.text();
-  if (encoder.encode(raw).byteLength > MAX_BODY_BYTES) return null;
-  try { return JSON.parse(raw); } catch { return null; }
+  return readBoundedJson(request, MAX_BODY_BYTES);
 }
 function validEmail(email) {
   return typeof email === "string" && email.length <= 254 &&
