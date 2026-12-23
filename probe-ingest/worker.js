@@ -52,7 +52,8 @@ function sanitizeReport(input) {
   }
   const weightKeys = ["availability", "latency", "stability", "protocolIntegrity", "taskQuality"];
   const weights = pick(method.scoreWeights, weightKeys);
-  if (Object.keys(weights).length !== weightKeys.length ||
+  if (Object.keys(method.scoreWeights).length !== weightKeys.length ||
+      Object.keys(weights).length !== weightKeys.length ||
       !Object.values(weights).every(value => finiteRange(value, 0, 100)) ||
       Math.abs(Object.values(weights).reduce((sum, value) => sum + value, 0) - 100) > 0.001) {
     throw new Error("Invalid score weights");
@@ -75,7 +76,7 @@ function sanitizeReport(input) {
     if (seenModels.has(identity)) throw new Error("Duplicate provider/model result");
     seenModels.add(identity);
     if (!finiteRange(result.score, 0, 100) ||
-        !integerRange(result.sampleCount, 0, 10000) ||
+        !integerRange(result.sampleCount, 1, 10000) ||
         !integerRange(result.successCount, 0, result.sampleCount)) {
       throw new Error("Invalid model score or sample counts");
     }
@@ -128,7 +129,7 @@ function sanitizeReport(input) {
     return clean;
   });
   const summary = input.summary || {};
-  if (!integerRange(summary.callsMade, 0, 300) ||
+  if (!integerRange(summary.callsMade, 1, 300) ||
       !integerRange(summary.testedModels, 1, MAX_RESULTS) ||
       !integerRange(summary.successfulModels, 0, summary.testedModels) ||
       !integerRange(summary.failedModels, 0, summary.testedModels) ||
