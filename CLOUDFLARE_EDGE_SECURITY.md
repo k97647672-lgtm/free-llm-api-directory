@@ -17,6 +17,8 @@ Use Cloudflare Rate Limiting rules, keyed by the trusted connecting client IP, f
 | `/api/v1/auth/email/complete` | 10 requests per 15 minutes | Block for 15 minutes |
 | `/api/v1/keys/*/check` | 5 requests per 15 minutes | Managed challenge or short block |
 
+For the separate probe-ingestion Worker hostname, also apply a rate limit to `POST /v1/reports` (for example, 10 requests per minute per trusted client IP). Probe HMAC signatures remain mandatory; edge limits reduce abuse and do not replace signature verification.
+
 These are conservative starting values, not universal capacity limits. Tune using legitimate traffic and false-positive review. The Worker also has D1-backed HMAC limits; edge limits are an additional layer, not a replacement.
 
 Do not key rules on caller-supplied `X-Forwarded-For`, `X-Real-IP`, or custom headers. Use Cloudflare's trusted client-IP field.
