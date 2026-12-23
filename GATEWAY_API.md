@@ -1,8 +1,8 @@
-# Public gateway API (Phase 1)
+# Public gateway API and platform foundation
 
-The Cloudflare Worker exposes read-only endpoints backed by the existing reviewed `providers.json` catalogue. No provider credentials are accepted or stored in this phase.
+## Phase 1 — Public read-only API
 
-## Endpoints
+The Cloudflare Worker exposes read-only endpoints backed by the existing reviewed `providers.json` catalogue. No provider credentials are accepted or stored by an HTTP endpoint.
 
 ### `GET /api/v1/health`
 
@@ -16,21 +16,68 @@ Returns the existing provider catalogue with its `lastRefreshed` value and provi
 
 Returns a flattened view of catalogue models. Each model includes `providerId` and `providerName` in addition to the existing model fields. The endpoint does not claim that a model is accessible with a particular key or that its use is free.
 
-## Response and error behavior
+### Response and error behavior
 
 - JSON responses include an `x-request-id` for support correlation.
 - Non-GET methods return `405 method_not_allowed`.
 - Unknown API routes return `404 not_found`.
 - Missing, oversized, malformed or unavailable catalogue data returns a generic `503 catalogue_unavailable` response.
 - Raw asset errors and stack traces are not returned.
-- The API is read-only and has no credential, account, proxy or inference functionality yet.
+- Other site routes continue to be served by Workers Static Assets.
+
+## Phase 2 — Key-vault foundation (not yet enabled over HTTP)
+
+This phase adds the data and cryptographic foundations only. It deliberately does **not** expose key CRUD routes or accept credentials from browsers until an authentication provider and owner-authorization contract are selected and implemented.
+
+### D1 schema
+
+Migration `migrations/0001_platform_identity_and_provider_keys.sql` defines:
+
+- `accounts`: stable internal account IDs mapped to an external authentication issuer and subject.
+- `api_tokens`: token hashes only; no plaintext platform bearer tokens.
+- `provider_keys`: owner-scoped encrypted envelopes, provider IDs and labels.
+
+The schema uses foreign keys and account-scoped indexes. It contains no plaintext provider key column.
+
+### Credential encryption
+
+`platform/credential-vault.js` implements AES-256-GCM envelope encryption using Web Crypto:
+
+- Each credential gets a fresh random 256-bit data-encryption key (DEK).
+- The credential is encrypted with a fresh 96-bit nonce.
+- The DEK is separately wrapped with a 256-bit key-encryption key (KEK) supplied at runtime from a Worker secret binding.
+- Authenticated additional data binds both encryption operations to the account ID, credential record ID and key version.
+- The utility returns ciphertext and envelope metadata only; it does not persist, log, or return the plaintext after encryption.
+- Decryption requires the same owner ID, record ID and key version.
+
+The KEK must be a base64-encoded 32-byte random value held only as a Worker secret. Never put it in source control, `vars`, D1, browser code or logs. The current utility supports one supplied key version per operation; a versioned keyring/rotation workflow remains future work and must be completed before production credential storage.
+
+### Not enabled yet
+
+- No D1 database has been provisioned or bound to the Worker.
+- The migration has not been applied to any database.
+- No authentication/session provider has been selected.
+- No API token issuance, key CRUD, key verification, provider proxy or inference endpoint is active.
+- Do not send real provider credentials to this service yet.
+
+### Resource setup (manual, when approved)
+
+After selecting the authentication model and confirming the target Cloudflare account/environment:
+
+1. Create a D1 database using Wrangler.
+2. Add its actual returned database ID to the Worker configuration under a `PLATFORM_DB` binding.
+3. Apply the migration to the intended environment only after reviewing the SQL.
+4. Create and store a fresh 32-byte KEK as a Worker secret, with an explicit version identifier.
+5. Configure and test authentication and owner scoping before adding any credential-writing route.
+
+No database or secret provisioning is performed by this PR.
 
 ## Local tests
 
 Run:
 
 ```bash
-node --test gateway/*.test.mjs
+node --test gateway/*.test.mjs platform/*.test.mjs
 ```
 
-The Cloudflare Worker routes only `/api/*` through the Worker first. Other requests continue to be served by the existing static asset directory. The gateway source and tests are excluded from public static assets.
+The gateway source, platform source, migrations and tests are excluded from public static assets.
