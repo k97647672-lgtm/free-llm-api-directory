@@ -74,7 +74,7 @@ async function getCatalogue(request, env) {
   if (!Array.isArray(catalogue?.providers)) throw new Error("Catalogue unavailable");
   return catalogue;
 }
-function endpointFor(provider, model) {
+export function endpointFor(provider, model) {
   const trustedHost = TRUSTED_HOSTS[provider.id];
   const base = String(model.baseUrl || provider.baseUrl || "").replace(/\/$/, "");
   if (!trustedHost || !base || base.includes("{") || base.includes("}")) {
@@ -97,7 +97,7 @@ function endpointFor(provider, model) {
   if (model.apiStyle === "openai") return base + "/chat/completions";
   throw new Error("Unsupported provider protocol");
 }
-function validProviderResponse(data, style) {
+export function validProviderResponse(data, style) {
   if (style === "google") {
     return Array.isArray(data?.candidates) &&
       Array.isArray(data.candidates[0]?.content?.parts) &&
