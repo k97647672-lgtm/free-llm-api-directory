@@ -117,5 +117,43 @@ class ProviderEndpointTesterTests(unittest.TestCase):
         self.assertNotIn("secret-value", json.dumps(registry))
 
 
+    def test_rejects_nonstandard_https_ports(self):
+        provider, model = resolve_model(CATALOGUE, "alpha", "alpha-model")
+        ALLOWED_HOSTS["alpha"] = {"api.example.com"}
+        try:
+            model["baseUrl"] = "https://api.example.com:8443/v1"
+            with self.assertRaises(ValueError):
+                build_request(provider, model, {"api_key": "secret-value"})
+        finally:
+            ALLOWED_HOSTS.pop("alpha", None)
+
+    def test_approved_run_sends_exactly_one_request_and_does_not_return_sensitive_content(self):
+        calls = []
+        api_key = "secret-provider-key"
+        response_text = "private model response must not be retained"
+
+        def transport(request):
+            calls.append(request)
+            self.assertEqual(request.get_header("Authorization"), f"Bearer {api_key}")
+            body = json.dumps({"choices": [{"message": {"content": response_text}}]}).encode()
+            return 200, body, 87
+
+        ALLOWED_HOSTS["alpha"] = {"api.example.com"}
+        try:
+            result = run_endpoint_test(
+                CATALOGUE, "alpha", "alpha-model",
+                {"alpha": {"api_key": api_key}}, approved=True, transport=transport,
+            )
+        finally:
+            ALLOWED_HOSTS.pop("alpha", None)
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(result["requestCount"], 1)
+        self.assertEqual(result["status"], "passed")
+        serialized = json.dumps(result)
+        self.assertNotIn(api_key, serialized)
+        self.assertNotIn(response_text, serialized)
+
+
 if __name__ == "__main__":
     unittest.main()
