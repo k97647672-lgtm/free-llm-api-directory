@@ -110,11 +110,12 @@ No client-supplied base URL, arbitrary headers, redirect following, or unbounded
 
 ### Phase 2 — Identity and encrypted key vault
 
-- Select and configure an authentication method.
-- Provision D1 with versioned migrations and owner-scoped indexes.
-- Implement AES-GCM envelope encryption and key-version rotation.
-- Add CRUD for key metadata and credentials, with authorization and redaction tests.
-- Keep all secrets in Worker bindings; never commit sample values that resemble real credentials.
+- **Implemented foundation:** add the initial D1 schema for external identity subjects, hashed platform API tokens and owner-scoped encrypted provider-key envelopes.
+- **Implemented foundation:** add Web Crypto AES-256-GCM envelope encryption with random per-record DEKs, wrapped by a runtime-supplied KEK, and bind ciphertext to owner ID, record ID and key version using authenticated additional data.
+- **Implemented tests:** cover round-trip encryption, nonce uniqueness, tamper detection, owner/key-ID binding, version rejection and invalid/oversized inputs.
+- **Still required:** select and configure an authentication provider; no authentication or credential CRUD route is active.
+- **Still required:** provision and bind D1, apply the migration only in an approved environment, and configure the KEK as a Worker secret.
+- **Still required:** implement versioned keyring/rotation, token issuance/verification, owner-scoped CRUD and redaction tests before production credential storage.
 
 ### Phase 3 — Provider access verification
 
@@ -158,4 +159,4 @@ No client-supplied base URL, arbitrary headers, redirect following, or unbounded
 - The credential lifecycle does not expose provider keys to browser storage, Git or logs.
 - The gateway cannot proxy arbitrary URLs.
 - Paid fallback is disabled by default.
-- The plan preserves all existing static directory and discovery functionality.
+- The plan preserves the current static directory and discovery functionality.
