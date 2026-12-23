@@ -166,7 +166,7 @@ def main() -> int:
         catalogue = build_catalogue(payload)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         temporary = args.output.with_suffix(args.output.suffix + ".tmp")
-        temporary.write_text(json.dumps(catalogue, indent=2, ensure_ascii=False) + "\\n",
+        temporary.write_text(json.dumps(catalogue, indent=2, ensure_ascii=False) + "\n",
                              encoding="utf-8")
         os.replace(temporary, args.output)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
