@@ -1,3 +1,4 @@
+import { readBoundedJson } from "./http.js";
 import { getSessionAccount, hasValidMutationOrigin } from "./auth.js";
 
 const MAX_BODY_BYTES = 4096;
@@ -14,11 +15,7 @@ function json(data, status, requestId) {
   }});
 }
 async function readBody(request) {
-  if (!(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) return null;
-  if (Number(request.headers.get("content-length") || 0) > MAX_BODY_BYTES) return null;
-  const raw = await request.text();
-  if (encoder.encode(raw).byteLength > MAX_BODY_BYTES) return null;
-  try { return JSON.parse(raw); } catch { return null; }
+  return readBoundedJson(request, MAX_BODY_BYTES);
 }
 function validLabel(value) {
   return typeof value === "string" && value.trim().length > 0 &&
