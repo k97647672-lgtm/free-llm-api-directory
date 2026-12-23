@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - "providers.json"
+      - "provider-verification.json"
+      - "scripts/validate_provider_verification.py"
+      - "PROVIDER_VERIFICATION.md"
       - "scripts/validate_providers.py"
       - "scripts/benchmark_reliability.py"
       - "scripts/run_probe.py"
@@ -56,6 +59,8 @@ jobs:
           python-version: "3.12"
       - name: Validate provider catalogue
         run: python scripts/validate_providers.py
+      - name: Validate provider verification metadata
+        run: python scripts/validate_provider_verification.py
       - name: Run complete offline test suite
         run: python -m unittest discover -s tests -p "test_*.py" -v
       - name: Check JavaScript syntax
