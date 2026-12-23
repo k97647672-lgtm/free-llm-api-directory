@@ -31,6 +31,12 @@ jobs:
     runs-on: ubuntu-latest
     environment: provider-verification
     steps:
+      - name: Require the default branch as the source
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "Run this workflow from main so the result PR contains only verification metadata."
+            exit 1
+          fi
       - name: Check out selected branch
         uses: actions/checkout@v4
         with:
