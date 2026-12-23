@@ -145,11 +145,14 @@ def provider_base_url(provider: dict[str, Any], model: dict[str, Any], auth: dic
             or trusted.port not in (None, 443) or trusted.query or trusted.fragment
             or trusted.hostname.lower() not in allowed_hosts):
         raise ValueError("provider baseUrl is not approved")
+    trusted_path = trusted.path.rstrip("/")
     if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
             or parsed.port not in (None, 443) or parsed.query or parsed.fragment
             or parsed.hostname.lower() not in allowed_hosts
-            or "." not in parsed.hostname or parsed.hostname.lower() in {"localhost", "localhost.localdomain"}):
-        raise ValueError("model endpoint host is not approved for this provider")
+            or "." not in parsed.hostname or parsed.hostname.lower() in {"localhost", "localhost.localdomain"}
+            or (trusted_path and parsed.path.rstrip("/") != trusted_path
+                and not parsed.path.startswith(trusted_path + "/"))):
+        raise ValueError("model endpoint host or path is not approved for this provider")
     if provider.get("accountIdRequired"):
         if not auth.get("account_id"):
             raise ValueError("missing account identifier")
