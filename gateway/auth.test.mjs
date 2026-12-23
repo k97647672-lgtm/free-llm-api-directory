@@ -37,6 +37,7 @@ function env(overrides = {}) {
     SUPABASE_ANON_KEY: "public-test-key",
     APP_ORIGIN: "https://app.example.test",
     AUTH_CALLBACK_URL: "https://app.example.test/api/v1/auth/google/callback",
+    AUTH_RATE_LIMIT_SECRET: "test-only-rate-limit-secret-32-bytes-minimum",
     ...overrides
   };
 }
