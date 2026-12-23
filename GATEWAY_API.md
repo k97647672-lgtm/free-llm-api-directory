@@ -39,6 +39,7 @@ These routes require an authenticated platform account. Browser cookie mutations
 | GET | `/api/v1/keys` | Session or `keys:read` token |
 | POST | `/api/v1/keys` | Session or `keys:write` token |
 | PUT | `/api/v1/keys/:id` | Session or `keys:write` token |
+| POST | `/api/v1/keys/:id/check` | Session or `keys:write` token; one explicit provider request |
 | DELETE | `/api/v1/keys/:id` | Session or `keys:write` token |
 
 The request body for creating a key is:
@@ -58,6 +59,26 @@ The request body for creating a key is:
 - List operations return only the authenticated account's metadata. Update and delete SQL statements include both key ID and authenticated owner ID.
 - Each account may store up to 100 provider credentials. Each request body is bounded.
 - Provider access verification and upstream inference are not exposed by these routes.
+
+
+### Explicit provider access check
+
+`POST /api/v1/keys/:id/check` accepts:
+
+```json
+{
+  "modelId": "openai/gpt-oss-120b",
+  "acknowledgeCharges": true
+}
+```
+
+- The model ID must match a model in that provider's reviewed catalogue.
+- `acknowledgeCharges: true` is mandatory because a provider may charge for the request even when the catalogue describes a free tier.
+- The Worker constructs the upstream URL from the provider's reviewed base URL and a code-owned hostname allowlist. No user-supplied URL or header is accepted.
+- The check sends one small fixed prompt, with a 16-token output cap, a 10-second timeout, a 64 KiB response limit, no redirects and no retries.
+- Only a normalized result, status, latency and verification timestamp are returned. Raw provider response bodies and credentials are never returned or logged.
+- A successful check proves only that one request worked at that time. It does not establish free access, quota, future availability or production suitability.
+- Current supported adapters are Google AI Studio, OpenRouter, Groq, Cerebras, NVIDIA, Cohere, Kilo AI Gateway and Alibaba Model Studio. Cloudflare Workers AI remains unsupported by this check until its account identifier can be stored and handled as a separate verified field.
 
 ## Platform API tokens
 
