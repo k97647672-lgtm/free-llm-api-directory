@@ -1,3 +1,5 @@
+import { handleAuthRequest } from "./auth.js";
+
 const CATALOGUE_PATH = "/providers.json";
 const MAX_CATALOGUE_BYTES = 2 * 1024 * 1024;
 
@@ -33,6 +35,9 @@ export default {
     const url = new URL(request.url);
     const id = requestId();
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    if (url.pathname.startsWith("/api/v1/auth/")) {
+      return handleAuthRequest(request, env, url, id);
+    }
     if (request.method !== "GET") return json({ error: { code: "method_not_allowed", message: "Only GET is supported by this public API." } }, 405, id);
     if (url.pathname === "/api/v1/health") return json({ status: "ok", service: "free-llm-api-directory-gateway", apiVersion: 1 }, 200, id);
     if (url.pathname !== "/api/v1/providers" && url.pathname !== "/api/v1/models") return json({ error: { code: "not_found", message: "API route not found." } }, 404, id);
