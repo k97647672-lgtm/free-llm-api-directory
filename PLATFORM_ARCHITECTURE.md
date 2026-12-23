@@ -40,7 +40,7 @@ The existing probe-ingestion Worker remains a separate service. Its GitHub write
 - Encrypt provider credentials before persistence using AES-GCM with a random per-record data-encryption key (DEK); wrap the DEK with a Cloudflare Worker secret-backed key-encryption key (KEK).
 - Store ciphertext, nonce, wrapped DEK, key version, provider ID, owner ID, label and timestamps. Never store plaintext provider keys.
 - Decrypt only inside the Worker immediately before an upstream request. Never return plaintext keys to the browser or include them in logs, traces, errors, analytics, Git, or usage records.
-- Support key rotation by versioning the KEK and rewrapping DEKs; do not require exposing existing plaintext keys.
+- Support key rotation by versioning the KEK and re-encrypting stored envelopes in bounded Worker Cron batches; do not require exposing existing plaintext keys.
 - Require an authenticated owner context for every key read, update, delete, test and use operation. Do not rely on an unguessable record ID as authorization.
 
 ### Authentication and authorization
@@ -122,7 +122,11 @@ No client-supplied base URL, arbitrary headers, redirect following, or unbounded
 - **Provisioned:** the existing `free-llm-platform-db` database has the migration applied and its foreign-key/index behavior verified. `wrangler.jsonc` declares the `PLATFORM_DB` binding with the existing database ID.
 - **Configuration required:** Supabase project values and Worker secrets must be configured after the Worker runtime is merged and deployed. Custom SMTP/domain setup is deferred until public launch.
 - **Still required:** complete an end-to-end preview integration test against the configured Supabase project before enabling real provider-key storage.
-- **Still required:** implement versioned keyring/rotation, token issuance/verification, owner-scoped CRUD and redaction tests before production credential storage.
+- **Implemented:** versioned KEK keyring configuration, validation of 32-byte base64 keys, and hourly rotation of up to 20 stored credential envelopes to the active key version. Old keys must remain configured until all records are migrated.
+- **Implemented:** owner-scoped provider-key list/create/update/delete routes. Provider IDs are checked against the reviewed catalogue; key material is encrypted before D1 persistence and never returned by the API.
+- **Implemented:** platform API token create/list/update/revoke lifecycle. Token hashes only are stored; tokens are shown once and currently support only `keys:read` and `keys:write` scopes.
+- **Still required:** configure the keyring secrets and verify the complete credential lifecycle and scheduled rotation in a Cloudflare preview environment.
+- **Still required:** implement explicit provider access checks and test upstream credential use before exposing inference endpoints.
 
 ### Phase 3 — Provider access verification
 
