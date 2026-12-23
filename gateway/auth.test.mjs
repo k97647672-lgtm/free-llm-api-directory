@@ -218,3 +218,17 @@ test("logout revokes the session and clears the browser cookie", async () => {
   assert.equal(response.status, 200);
   assert.match(response.headers.get("set-cookie"), /__Host-llm_session=;/);
 });
+
+test("signup refuses an identity project that auto-confirms email addresses", async t => {
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({
+    access_token: "unexpected-session-token",
+    user: confirmedUser
+  }), { status: 200 }));
+  const response = await call("/api/v1/auth/signup", request("/api/v1/auth/signup", {
+    method: "POST",
+    body: { email: "person@example.com", password: "correct-horse-battery-staple" },
+    headers: { origin: "https://app.example.test" }
+  }));
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error.code, "email_confirmation_required");
+});
