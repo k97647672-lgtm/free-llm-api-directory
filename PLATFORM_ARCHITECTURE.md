@@ -76,11 +76,11 @@ All routes are versioned under `/api/v1`. Authentication is required except for 
 | `POST /api/v1/keys` | Validate and encrypt a provider credential |
 | `DELETE /api/v1/keys/:id` | Delete an owned credential |
 | `POST /api/v1/keys/:id/check` | Explicit, bounded provider-specific access check |
-| `GET /api/v1/models` | Models available under the caller's policy and verified key scope |
-| `POST /api/v1/chat/completions` | OpenAI-compatible chat completion with policy-aware routing |
-| `GET /api/v1/usage` | Caller-scoped usage and normalized error summaries |
+| `GET /api/v1/models` | Public flattened provider catalogue; not an account-specific access guarantee |
+| `POST /api/v1/chat/completions` | Opt-in, non-streaming completion pinned to one caller-selected provider, model and owned key |
+| `GET /api/v1/usage` | Planned usage summary endpoint; not implemented |
 
-The first implementation should ship health and provider catalogue reads, then authenticated key management. The chat endpoint must not become active until authentication, encrypted credential storage, model policy, request limits and audit-safe logging are tested together.
+The current code includes authenticated key/token management, explicit provider checks and an opt-in single-model chat endpoint. The inference feature flag remains off until the additive usage migration, keyring configuration and live preview security tests are complete.
 
 ## Provider adapter contract
 
@@ -105,11 +105,10 @@ No client-supplied base URL, arbitrary headers, redirect following, or unbounded
 
 ### Phase 1 — API foundation
 
-- Add a dedicated gateway Worker module and local test harness.
-- Add `/api/v1/health` and read-only provider/model catalogue endpoints.
-- Route only `/api/*` requests to the Worker while preserving static asset behavior.
-- Add schema validation, bounded responses, CORS policy and request IDs.
-- No credential writes, upstream proxying or production secrets in this phase.
+- **Implemented:** dedicated gateway Worker module, local test harness, `/api/v1/health` and public provider/model catalogue endpoints.
+- **Implemented:** route only `/api/*` requests to the Worker while preserving static asset behavior, plus schema validation, bounded responses and request IDs.
+- CORS remains disabled by default; no broad cross-origin access is granted.
+- Production secrets and runtime integrations remain configured outside source control.
 
 ### Phase 2 — Identity and encrypted key vault
 
