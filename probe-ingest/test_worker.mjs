@@ -77,3 +77,45 @@ test("accepts dynamic catalogue IDs and strips unapproved sensitive fields", asy
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("rejects malformed nested metrics and unsupported report modes", async () => {
+  const report = {
+    schemaVersion: 2, runId: "probe-east-invalid-run", generatedAt: "2026-12-22T12:00:00+00:00",
+    runMode: "authenticated_synthetic_canary",
+    method: {
+      suiteVersion: 2, taskIds: ["task-a"],
+      scoreWeights: { availability: 30, latency: 20, stability: 10, protocolIntegrity: 20, taskQuality: 20 },
+      latencyReferenceMs: 1000, timeoutSeconds: 20, repeatsPerTask: 1, maxCalls: 6,
+      probe: { id: "probe-east", region: "region-east", regionSource: "operator_declared_unverified" }
+    },
+    summary: { callsMade: 6, testedModels: 1, successfulModels: 1, failedModels: 0 },
+    results: [{ providerId: "openrouter", modelId: "openrouter/free", score: 91,
+      sampleCount: 6, successCount: 6,
+      taskResults: { "task-a": { attempts: 6, passed: 7, passPct: 100 } }
+    }]
+  };
+  const response = await worker.fetch(signedRequest(JSON.stringify(report)), {
+    PROBE_REPORT_HMAC_KEYS: JSON.stringify({ "probe-east": secret }),
+    GITHUB_TOKEN: "test-token", GITHUB_REPOSITORY: "owner/repo"
+  });
+  assert.equal(response.status, 400);
+});
+
+test("rejects non-JSON content types before signature processing", async () => {
+  const response = await worker.fetch(new Request("https://probe.example.test/v1/reports", {
+    method: "POST", headers: { "content-type": "text/plain" }, body: "{}"
+  }), {
+    PROBE_REPORT_HMAC_KEYS: JSON.stringify({ "probe-east": secret }),
+    GITHUB_TOKEN: "test-token", GITHUB_REPOSITORY: "owner/repo"
+  });
+  assert.equal(response.status, 415);
+});
+
+test("rejects malformed HMAC key registries", async () => {
+  const response = await worker.fetch(signedRequest("{}"), {
+    PROBE_REPORT_HMAC_KEYS: JSON.stringify({ "bad/id": "short" }),
+    GITHUB_TOKEN: "test-token", GITHUB_REPOSITORY: "owner/repo"
+  });
+  assert.equal(response.status, 503);
+});
