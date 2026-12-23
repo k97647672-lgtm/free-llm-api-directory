@@ -113,7 +113,7 @@ test("rejects non-JSON content types before signature processing", async () => {
 });
 
 test("rejects malformed HMAC key registries", async () => {
-  const response = await worker.fetch(signedRequest("{}"), {
+  const response = await worker.fetch(signedRequest("{\"method\":{\"probe\":{\"id\":\"probe-east\"}}}"), {
     PROBE_REPORT_HMAC_KEYS: JSON.stringify({ "bad/id": "short" }),
     GITHUB_TOKEN: "test-token", GITHUB_REPOSITORY: "owner/repo"
   });
