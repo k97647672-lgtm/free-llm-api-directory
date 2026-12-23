@@ -1,7 +1,5 @@
 const SESSION_COOKIE = "__Host-llm_session";
-const OAUTH_COOKIE = "__Host-llm_oauth";
 const SESSION_SECONDS = 60 * 60 * 24 * 7;
-const FLOW_SECONDS = 60 * 10;
 const MAX_BODY_BYTES = 8 * 1024;
 const encoder = new TextEncoder();
 
@@ -60,21 +58,19 @@ function plusSeconds(seconds) { return new Date(Date.now() + seconds * 1000).toI
 function config(env) {
   if (!env.PLATFORM_DB || typeof env.PLATFORM_DB.prepare !== "function") throw new Error("Auth storage unavailable");
   if (typeof env.SUPABASE_URL !== "string" || typeof env.SUPABASE_ANON_KEY !== "string" || !env.SUPABASE_ANON_KEY ||
-      typeof env.APP_ORIGIN !== "string" || typeof env.AUTH_CALLBACK_URL !== "string" ||
+      typeof env.APP_ORIGIN !== "string" ||
       typeof env.AUTH_RATE_LIMIT_SECRET !== "string" || env.AUTH_RATE_LIMIT_SECRET.length < 32) {
     throw new Error("Auth is not configured");
   }
   const supabase = new URL(env.SUPABASE_URL);
   const app = new URL(env.APP_ORIGIN);
-  const callback = new URL(env.AUTH_CALLBACK_URL);
-  if (supabase.protocol !== "https:" || app.protocol !== "https:" || callback.protocol !== "https:" ||
+  if (supabase.protocol !== "https:" || app.protocol !== "https:" ||
       supabase.username || supabase.password || supabase.pathname !== "/" || supabase.search || supabase.hash ||
-      app.origin !== env.APP_ORIGIN || callback.origin !== app.origin ||
-      callback.pathname !== "/api/v1/auth/google/callback" || callback.search || callback.hash) {
+      app.origin !== env.APP_ORIGIN) {
     throw new Error("Invalid auth configuration");
   }
   return { db: env.PLATFORM_DB, supabase: supabase.origin, anonKey: env.SUPABASE_ANON_KEY,
-    appOrigin: app.origin, callbackUrl: callback.toString(), rateLimitSecret: env.AUTH_RATE_LIMIT_SECRET };
+    appOrigin: app.origin, rateLimitSecret: env.AUTH_RATE_LIMIT_SECRET };
 }
 async function readJson(request) {
   const type = request.headers.get("content-type") || "";
@@ -155,19 +151,10 @@ async function createLocalSession(cfg, issuer, user) {
   ).bind(sessionId, account.id, tokenHash, plusSeconds(SESSION_SECONDS)).run();
   return { rawToken, account: { id: account.id, email: account.email, emailVerified: true } };
 }
-async function setSession(requestId, cfg, session, clearOAuthCookie = false) {
-  const response = json({ ok: true, account: session.account }, 200, requestId, {
+async function setSession(requestId, cfg, session) {
+  return json({ ok: true, account: session.account }, 200, requestId, {
     "set-cookie": cookie(SESSION_COOKIE, session.rawToken, SESSION_SECONDS)
   });
-  if (clearOAuthCookie) response.headers.append("set-cookie", clearCookie(OAUTH_COOKIE));
-  return response;
-}
-function redirectWithSession(cfg, session, clearOAuthCookie = false) {
-  const response = redirect(cfg.appOrigin + "/?auth=google", {
-    "set-cookie": cookie(SESSION_COOKIE, session.rawToken, SESSION_SECONDS)
-  });
-  if (clearOAuthCookie) response.headers.append("set-cookie", clearCookie(OAUTH_COOKIE));
-  return response;
 }
 async function requireSession(request, cfg) {
   const rawToken = getCookie(request, SESSION_COOKIE);
@@ -214,17 +201,18 @@ async function handleSignup(request, env, cfg, requestId) {
     return json({ error: { code: "invalid_signup", message: "Enter a valid email and a password of 12–72 UTF-8 bytes." } }, 400, requestId);
   }
   const email = body.email.trim().toLowerCase();
-  const { response, body: signupResult } = await supabaseRequest(cfg, "/auth/v1/signup", {
-    method: "POST", body: JSON.stringify({ email, password: body.password })
-  });
+  const redirectTo = new URL("/?auth=confirm", cfg.appOrigin).toString();
+  const { response, body: signupResult } = await supabaseRequest(cfg,
+    "/auth/v1/signup?redirect_to=" + encodeURIComponent(redirectTo), {
+      method: "POST", body: JSON.stringify({ email, password: body.password })
+    });
   if (response.status === 429) return json({ error: { code: "try_later", message: "Please wait before trying again." } }, 429, requestId);
   if (response.status >= 500) return json({ error: { code: "identity_unavailable", message: "Registration is temporarily unavailable." } }, 503, requestId);
   if (response.ok && (typeof signupResult?.access_token === "string" || typeof signupResult?.session?.access_token === "string")) {
     return json({ error: { code: "email_confirmation_required", message: "Email confirmation is not enabled for this identity project. Registration is temporarily unavailable." } }, 503, requestId);
   }
   if (response.status >= 400) return json({ error: { code: "invalid_signup", message: "The registration details could not be accepted." } }, 400, requestId);
-  // Keep the response identical for existing and new addresses to prevent account enumeration.
-  return json({ ok: true, message: "If registration can proceed, a verification email will be sent. Verify your address before signing in." }, 202, requestId);
+  return json({ ok: true, message: "If registration can proceed, a verification email will be sent. Open the link in that email to verify your address before signing in." }, 202, requestId);
 }
 async function handleLogin(request, env, cfg, requestId) {
   if (!originAllowed(request, cfg.appOrigin)) return json({ error: { code: "origin_not_allowed" } }, 403, requestId);
@@ -245,72 +233,17 @@ async function handleLogin(request, env, cfg, requestId) {
   const session = await createLocalSession(cfg, cfg.supabase + "/auth/v1", user);
   return setSession(requestId, cfg, session);
 }
-async function handleGoogleStart(request, cfg, requestId) {
-  if (!await enforceRateLimit(request, cfg, "google-oauth", 10)) return json({ error: { code: "try_later" } }, 429, requestId);
-  await cfg.db.prepare("DELETE FROM auth_flows WHERE expires_at <= ? OR consumed_at IS NOT NULL").bind(nowIso()).run();
-  const flowId = randomToken(24);
-  const verifier = randomToken(48);
-  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(verifier));
-  const challenge = base64url(new Uint8Array(digest));
-  await cfg.db.prepare(
-    "INSERT INTO auth_flows (id, provider, code_verifier, expires_at) VALUES (?, 'google', ?, ?)"
-  ).bind(flowId, verifier, plusSeconds(FLOW_SECONDS)).run();
-  const authorize = new URL(cfg.supabase + "/auth/v1/authorize");
-  authorize.searchParams.set("provider", "google");
-  authorize.searchParams.set("redirect_to", cfg.callbackUrl);
-  authorize.searchParams.set("code_challenge", challenge);
-  authorize.searchParams.set("code_challenge_method", "s256");
-  return redirect(authorize.toString(), { "set-cookie": cookie(OAUTH_COOKIE, flowId, FLOW_SECONDS) });
-}
-async function handleGoogleCallback(request, cfg, requestId) {
-  const url = new URL(request.url);
-  const code = url.searchParams.get("code");
-  const flowId = getCookie(request, OAUTH_COOKIE);
-  const clearFlowCookie = clearCookie(OAUTH_COOKIE);
-  if (!code || code.length > 4096 || !flowId || !/^[A-Za-z0-9_-]{32,64}$/.test(flowId)) {
-    return json({ error: { code: "oauth_failed", message: "Google sign-in could not be completed. Please try again." } }, 400, requestId, { "set-cookie": clearFlowCookie });
-  }
-  const flow = await cfg.db.prepare(
-    "SELECT code_verifier FROM auth_flows WHERE id = ? AND provider = 'google' AND consumed_at IS NULL AND expires_at > ? LIMIT 1"
-  ).bind(flowId, nowIso()).first();
-  if (!flow?.code_verifier) return json({ error: { code: "oauth_expired" } }, 400, requestId, { "set-cookie": clearFlowCookie });
-  const consume = await cfg.db.prepare(
-    "UPDATE auth_flows SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL AND expires_at > ?"
-  ).bind(nowIso(), flowId, nowIso()).run();
-  if (consume.meta?.changes !== 1) return json({ error: { code: "oauth_replayed" } }, 400, requestId, { "set-cookie": clearFlowCookie });
-  await cfg.db.prepare("DELETE FROM auth_flows WHERE id = ?").bind(flowId).run();
-
-  const { response, body: token } = await supabaseRequest(cfg, "/auth/v1/token?grant_type=pkce", {
-    method: "POST", body: JSON.stringify({ auth_code: code, code_verifier: flow.code_verifier })
-  });
-  if (!response.ok || typeof token?.access_token !== "string") {
-    return json({ error: { code: "oauth_failed", message: "Google sign-in could not be completed. Please try again." } }, 401, requestId, { "set-cookie": clearFlowCookie });
-  }
-  const user = await userFromAccessToken(cfg, token.access_token);
-  if (!user) return json({ error: { code: "verified_identity_required" } }, 403, requestId, { "set-cookie": clearFlowCookie });
-  const session = await createLocalSession(cfg, cfg.supabase + "/auth/v1", user);
-  return redirectWithSession(cfg, session, true);
-}
-async function handleEmailVerify(request, cfg, requestId) {
-  if (!await enforceRateLimit(request, cfg, "email-verify", 10)) return json({ error: { code: "try_later" } }, 429, requestId);
-  const url = new URL(request.url);
-  const tokenHash = url.searchParams.get("token_hash");
-  const type = url.searchParams.get("type");
-  if (type !== "signup" || !tokenHash || tokenHash.length > 512 || !/^[A-Za-z0-9_-]+$/.test(tokenHash)) {
+async function handleEmailComplete(request, cfg, requestId) {
+  if (!originAllowed(request, cfg.appOrigin)) return json({ error: { code: "origin_not_allowed" } }, 403, requestId);
+  if (!await enforceRateLimit(request, cfg, "email-complete", 10)) return json({ error: { code: "try_later" } }, 429, requestId);
+  const body = await readJson(request);
+  if (!body || typeof body.access_token !== "string" || body.access_token.length < 20 || body.access_token.length > 16 * 1024) {
     return json({ error: { code: "verification_invalid", message: "This verification link is invalid or expired." } }, 400, requestId);
   }
-  const { response, body: token } = await supabaseRequest(cfg, "/auth/v1/verify", {
-    method: "POST", body: JSON.stringify({ token_hash: tokenHash, type: "signup" })
-  });
-  if (!response.ok || typeof token?.access_token !== "string") {
-    return json({ error: { code: "verification_invalid", message: "This verification link is invalid or expired." } }, 400, requestId);
-  }
-  const user = await userFromAccessToken(cfg, token.access_token);
-  if (!user) return json({ error: { code: "verification_required" } }, 403, requestId);
+  const user = await userFromAccessToken(cfg, body.access_token);
+  if (!user) return json({ error: { code: "verification_invalid", message: "This verification link is invalid or expired." } }, 400, requestId);
   const session = await createLocalSession(cfg, cfg.supabase + "/auth/v1", user);
-  return redirect(cfg.appOrigin + "/?auth=verified", {
-    "set-cookie": cookie(SESSION_COOKIE, session.rawToken, SESSION_SECONDS)
-  });
+  return setSession(requestId, cfg, session);
 }
 async function handleLogout(request, cfg, requestId) {
   if (!originAllowed(request, cfg.appOrigin)) return json({ error: { code: "origin_not_allowed" } }, 403, requestId);
@@ -339,9 +272,7 @@ export async function handleAuthRequest(request, env, url, requestId) {
     if (path === "/api/v1/auth/login" && request.method === "POST") return await handleLogin(request, env, cfg, requestId);
     if (path === "/api/v1/auth/logout" && request.method === "POST") return await handleLogout(request, cfg, requestId);
     if (path === "/api/v1/auth/me" && request.method === "GET") return await handleMe(request, cfg, requestId);
-    if (path === "/api/v1/auth/google" && request.method === "GET") return await handleGoogleStart(request, cfg, requestId);
-    if (path === "/api/v1/auth/google/callback" && request.method === "GET") return await handleGoogleCallback(request, cfg, requestId);
-    if (path === "/api/v1/auth/email/verify" && request.method === "GET") return await handleEmailVerify(request, cfg, requestId);
+    if (path === "/api/v1/auth/email/complete" && request.method === "POST") return await handleEmailComplete(request, cfg, requestId);
     return json({ error: { code: "not_found", message: "Authentication route not found." } }, 404, requestId);
   } catch {
     return json({ error: { code: "authentication_unavailable", message: "Authentication could not be completed. Please try again." } }, 503, requestId);
