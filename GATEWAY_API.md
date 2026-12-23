@@ -167,10 +167,11 @@ The hourly Cron Trigger rotates at most 20 existing credential envelopes per run
 - Provider-specific credential verification/check routes.
 - Model availability and quota checks per user's own provider credential.
 - Automatic model routing, paid fallback and failover; callers currently pin one provider and model.
-- Usage accounting, budgets and per-token inference throttles.
+- Usage dashboards, spend budgets and provider quota/billing reconciliation.
+- Automatic model routing, failover and streaming.
 - Cloudflare edge WAF/rate-limit policy.
 
-Do not treat provider-key storage as proof of access or as a functioning inference gateway. Keep real provider keys out of production until the live Supabase/Cloudflare integration and key-rotation setup have been tested in a preview environment.
+Do not treat provider-key storage or a single successful check as proof of free access or quota. The inference endpoint remains disabled until the usage migration, keyring configuration and live preview integration tests have been completed.
 
 ## Tests
 
