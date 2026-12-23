@@ -7,7 +7,7 @@ function request(path, { method = "GET", body, headers = {}, cookie } = {}) {
   const h = new Headers(headers);
   if (body !== undefined) h.set("content-type", "application/json");
   if (cookie) h.set("cookie", cookie);
-  if (method !== "GET" && !h.has("cf-connecting-ip")) h.set("cf-connecting-ip", "203.0.113.8");
+  if (!h.has("cf-connecting-ip")) h.set("cf-connecting-ip", "203.0.113.8");
   return new Request("https://app.example.test" + path, {
     method, headers: h, body: body === undefined ? undefined : JSON.stringify(body)
   });
