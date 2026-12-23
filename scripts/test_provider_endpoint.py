@@ -206,7 +206,7 @@ def apply_test_result(registry: dict, provider_id: str, model_id: str, result: d
         "timeoutSeconds": TIMEOUT_SECONDS,
         "maxOutputTokens": MAX_OUTPUT_TOKENS,
         "regionSource": "github_hosted_runner_unverified",
-        "runId": result["runId"],
+        "runId": result.get("runId", "unknown"),
     }
 
 
