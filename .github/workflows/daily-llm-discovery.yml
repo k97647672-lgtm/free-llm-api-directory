@@ -47,6 +47,9 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: python scripts/discovery_monitor.py
 
+      - name: Build separate discovered-model catalogue
+        run: python scripts/build_discovered_catalogue.py
+
       - name: Run integrated reliability benchmark when explicitly enabled
         env:
           BENCHMARK_CREDENTIALS: ${{ secrets.BENCHMARK_CREDENTIALS }}
@@ -77,7 +80,7 @@ jobs:
 
       - name: Save discovery and reliability history
         run: |
-          git add monitor/state/openrouter.json monitor/state/discovery_state.json benchmarks/latest.json benchmarks/history.json
+          git add monitor/state/openrouter.json monitor/state/discovery_state.json discovered-models.json benchmarks/latest.json benchmarks/history.json
           if [ -d benchmarks/history ]; then git add benchmarks/history/; fi
           if git diff --cached --quiet; then
             echo "No discovery or benchmark changes to save."
