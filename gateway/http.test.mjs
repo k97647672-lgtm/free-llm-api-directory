@@ -40,3 +40,21 @@ test("bounded JSON reader requires the exact JSON media type", async () => {
   });
   assert.equal(await readBoundedJson(request, 32), null);
 });
+
+
+test("bounded JSON reader accepts a normal numeric Content-Length header", async () => {
+  const body = '{"ok":true}';
+  const request = streamedRequest([body], {
+    "content-type": "application/json",
+    "content-length": String(new TextEncoder().encode(body).byteLength)
+  });
+  assert.deepEqual(await readBoundedJson(request, 32), { ok: true });
+});
+
+test("bounded JSON reader rejects a malformed Content-Length header", async () => {
+  const request = streamedRequest(['{"ok":true}'], {
+    "content-type": "application/json",
+    "content-length": "not-a-number"
+  });
+  assert.equal(await readBoundedJson(request, 32), null);
+});
