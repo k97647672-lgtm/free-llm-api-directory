@@ -233,3 +233,21 @@ test("auth configuration requires a sufficiently strong rate-limit HMAC secret",
   assert.equal(response.status, 503);
   assert.equal((await response.json()).error.code, "authentication_unavailable");
 });
+
+
+for (const email of ["noxyp@proton.me", "person@gmail.com"]) {
+  test("signup accepts valid address " + email + " without domain-specific rules", async t => {
+    let sentEmail = null;
+    t.mock.method(globalThis, "fetch", async (_url, init) => {
+      sentEmail = JSON.parse(init.body).email;
+      return new Response(JSON.stringify({ id: "pending-user" }), { status: 200 });
+    });
+    const response = await call("/api/v1/auth/signup", request("/api/v1/auth/signup", {
+      method: "POST",
+      body: { email, password: "correct-horse-battery-staple" },
+      headers: { origin: "https://app.example.test" }
+    }));
+    assert.equal(response.status, 202);
+    assert.equal(sentEmail, email);
+  });
+}

@@ -57,18 +57,36 @@ function nowIso() { return new Date().toISOString(); }
 function plusSeconds(seconds) { return new Date(Date.now() + seconds * 1000).toISOString(); }
 
 function config(env) {
-  if (!env.PLATFORM_DB || typeof env.PLATFORM_DB.prepare !== "function") throw new Error("Auth storage unavailable");
-  if (typeof env.SUPABASE_URL !== "string" || typeof env.SUPABASE_ANON_KEY !== "string" || !env.SUPABASE_ANON_KEY ||
-      typeof env.APP_ORIGIN !== "string" ||
-      typeof env.AUTH_RATE_LIMIT_SECRET !== "string" || env.AUTH_RATE_LIMIT_SECRET.length < 32) {
-    throw new Error("Auth is not configured");
+  if (!env.PLATFORM_DB || typeof env.PLATFORM_DB.prepare !== "function") {
+    throw new Error("missing_PLATFORM_DB");
   }
-  const supabase = new URL(env.SUPABASE_URL);
-  const app = new URL(env.APP_ORIGIN);
-  if (supabase.protocol !== "https:" || app.protocol !== "https:" ||
-      supabase.username || supabase.password || supabase.pathname !== "/" || supabase.search || supabase.hash ||
-      app.origin !== env.APP_ORIGIN) {
-    throw new Error("Invalid auth configuration");
+  if (typeof env.SUPABASE_URL !== "string" || !env.SUPABASE_URL) {
+    throw new Error("missing_SUPABASE_URL");
+  }
+  if (typeof env.SUPABASE_ANON_KEY !== "string" || !env.SUPABASE_ANON_KEY) {
+    throw new Error("missing_SUPABASE_ANON_KEY");
+  }
+  if (typeof env.APP_ORIGIN !== "string" || !env.APP_ORIGIN) {
+    throw new Error("missing_APP_ORIGIN");
+  }
+  if (typeof env.AUTH_RATE_LIMIT_SECRET !== "string" || env.AUTH_RATE_LIMIT_SECRET.length < 32) {
+    throw new Error("missing_or_short_AUTH_RATE_LIMIT_SECRET");
+  }
+
+  let supabase;
+  let app;
+  try { supabase = new URL(env.SUPABASE_URL); } catch {
+    throw new Error("invalid_SUPABASE_URL");
+  }
+  try { app = new URL(env.APP_ORIGIN); } catch {
+    throw new Error("invalid_APP_ORIGIN");
+  }
+  if (supabase.protocol !== "https:" || supabase.username || supabase.password ||
+      supabase.pathname !== "/" || supabase.search || supabase.hash) {
+    throw new Error("invalid_SUPABASE_URL");
+  }
+  if (app.protocol !== "https:" || app.origin !== env.APP_ORIGIN) {
+    throw new Error("invalid_APP_ORIGIN");
   }
   return { db: env.PLATFORM_DB, supabase: supabase.origin, anonKey: env.SUPABASE_ANON_KEY,
     appOrigin: app.origin, rateLimitSecret: env.AUTH_RATE_LIMIT_SECRET };
@@ -323,7 +341,12 @@ async function handleMe(request, cfg, requestId) {
 
 export async function handleAuthRequest(request, env, url, requestId) {
   let cfg;
-  try { cfg = config(env); } catch {
+  try { cfg = config(env); } catch (error) {
+    // Log only the failed setting name, never environment values or secret material.
+    console.error("auth_configuration_unavailable", {
+      requestId,
+      reason: error instanceof Error ? error.message : "unknown_configuration_error"
+    });
     return json({ error: { code: "authentication_unavailable", message: "Account authentication is not configured yet." } }, 503, requestId);
   }
   try {

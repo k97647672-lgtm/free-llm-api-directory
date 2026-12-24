@@ -10,7 +10,19 @@
       "/api/*"
     ]
   },
-  "previews": {},
+  "previews": {
+    "vars": {
+      "SUPABASE_URL": "https://fyjyaeqjbqxwccpwlcve.supabase.co",
+      "APP_ORIGIN": "https://staging-auth-free-llm-api-directory.k97647672.workers.dev"
+    },
+    "d1_databases": [
+      {
+        "binding": "PLATFORM_DB",
+        "database_name": "free-llm-platform-staging",
+        "database_id": "9ccecddd-1236-4013-aeac-7ed789c19d8c"
+      }
+    ]
+  },
   "triggers": {
     "crons": ["0 * * * *"]
   },
