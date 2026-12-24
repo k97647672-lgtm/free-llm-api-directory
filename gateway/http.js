@@ -6,7 +6,7 @@ export async function readBoundedJson(request, maxBytes) {
 
   const lengthHeader = request.headers.get("content-length");
   if (lengthHeader !== null) {
-    if (!/^\\d+$/.test(lengthHeader) || Number(lengthHeader) > maxBytes) return null;
+    if (!/^\d+$/.test(lengthHeader) || Number(lengthHeader) > maxBytes) return null;
   }
   if (!request.body) return null;
 
