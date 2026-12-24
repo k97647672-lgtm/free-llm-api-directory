@@ -13,7 +13,7 @@
   "previews": {
     "vars": {
       "SUPABASE_URL": "https://fyjyaeqjbqxwccpwlcve.supabase.co",
-      "APP_ORIGIN": "https://staging-auth-free-llm-api-directory.k97647672.workers.dev"
+      "APP_ORIGIN": "https://fix-json-content-length-validation-free-llm-api-directory.k97647672.workers.dev"
     },
     "d1_databases": [
       {
